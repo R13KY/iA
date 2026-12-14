@@ -1,0 +1,3300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inspection Assistant</title>
+  <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+  <style>
+    :root { --border:#d1d5db; --bg:#f3f4f6; }
+    * { box-sizing:border-box; }
+    body { font-family:system-ui,-apple-system,sans-serif; margin:0; background:var(--bg); color:#111827; padding-bottom:64px; }
+
+    /* Property List & Detail Screens */
+    .home-wrap { max-width:960px; margin:0 auto; padding:16px; }
+    .home-bar { background:#000; color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; }
+    .p-card { background:#fff; border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:10px; cursor:pointer; }
+    .p-card:hover { border-color:#2563eb; }
+    .p-badge { display:inline-block; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:700; background:#e5e7eb; color:#111827; margin-right:6px; }
+    .p-badge.void { background:#ede9fe; color:#5b21b6; }
+    .p-badge.maint { background:#e0f2fe; color:#0369a1; }
+    .muted { color:#6b7280; font-size:12px; }
+    #errorBox { color:#dc2626; font-weight:600; margin:10px 0; }
+    .status-strip { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+    .st-pill { padding:5px 10px; border-radius:8px; font-size:11px; font-weight:700; cursor:pointer; border:1px solid transparent; }
+    .st-red { background:#fee2e2; color:#991b1b; border-color:#fecaca; }
+    .st-grn { background:#dcfce7; color:#166534; border-color:#bbf7d0; }
+    .st-amb { background:#fef3c7; color:#92400e; border-color:#fde68a; }
+    .menu-wrap { position:relative; margin-left:auto; }
+    .menu-drop { position:absolute; right:0; top:38px; background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,.18); min-width:190px; z-index:40; display:none; overflow:hidden; }
+    .menu-drop button { display:block; width:100%; text-align:left; background:#fff; color:#111827; border:none; border-bottom:1px solid #f3f4f6; padding:10px 12px; font-size:13px; font-weight:600; cursor:pointer; }
+    .menu-drop button:hover { background:#f8fafc; }
+    .step-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .step-chip { padding:4px 9px; border-radius:999px; font-size:11px; font-weight:700; border:1px solid #cbd5e1; background:#f8fafc; color:#475569; cursor:pointer; }
+    .step-chip.on { background:#1e293b; color:#fff; border-color:#1e293b; }
+    .extra-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid #e5e7eb; font-size:12px; }
+    .sum-box { background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-family:monospace; font-size:12px; white-space:pre-wrap; max-height:55vh; overflow-y:auto; }
+    .sor-results { border:1px solid #cbd5e1; border-radius:6px; max-height:160px; overflow-y:auto; background:#f8fafc; margin-top:4px; }
+    .sor-opt { padding:7px 9px; border-bottom:1px solid #e5e7eb; font-size:12px; cursor:pointer; }
+    .sor-opt:hover { background:#eff6ff; }
+    .sor-opt.picked { background:#dbeafe; font-weight:700; }
+    .tag-grid { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+    .tag-chk { display:inline-flex; align-items:center; gap:5px; padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:11px; background:#f8fafc; cursor:pointer; }
+    .tag-chk.on { background:#dbeafe; border-color:#2563eb; font-weight:700; }
+    .mat-row-edit { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-bottom:1px solid #e5e7eb; font-size:12px; }
+    .chk-room { background:#fff; border:1px solid var(--border); border-radius:10px; margin-bottom:10px; overflow:hidden; }
+    .chk-room-hd { background:#1e293b; color:#fff; padding:8px 12px; font-weight:700; font-size:13px; display:flex; justify-content:space-between; }
+    .chk-row { padding:10px 12px; border-bottom:1px solid #f1f5f9; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+    .chk-row.res-fail { background:#fef2f2; }
+    .chk-row.res-pass { background:#f0fdf4; }
+    .chk-btns { display:flex; gap:4px; flex-wrap:wrap; }
+    .c-btn { border:1px solid #cbd5e1; background:#fff; color:#374151; border-radius:6px; padding:5px 9px; font-size:11px; font-weight:700; cursor:pointer; }
+    .c-btn.on-pass { background:#16a34a; color:#fff; border-color:#16a34a; }
+    .c-btn.on-fail { background:#dc2626; color:#fff; border-color:#dc2626; }
+    .c-btn.on-na { background:#475569; color:#fff; border-color:#475569; }
+
+    /* Black Toolbars */
+    .topbar { position:sticky; top:0; z-index:30; background:#000; color:#fff; padding:8px 12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid #27272a; }
+    .topbar-left { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .topbar-tools { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
+    .pill-group { display:inline-flex; align-items:center; gap:4px; }
+    .tab { background:#18181b; color:#fff; border:1px solid #27272a; border-radius:6px; padding:5px 9px; font-size:12px; cursor:pointer; font-weight:600; }
+    .tab:hover { background:#27272a; }
+    .pill { padding:3px 8px; border-radius:999px; font-size:11px; font-weight:700; }
+    .booked-pill { background:#065f46; color:#d1fae5; }
+    .sr-pill { background:#d97706; color:#fff; }
+    .prog-pill { background:#27272a; color:#e5e7eb; }
+    .prog-pill.confirmed { background:#15803d; color:#fff; }
+    .prog-pill.overridden { background:#b45309; color:#fff; }
+
+    .start-wrap { display:flex; flex-direction:column; gap:4px; margin-top:4px; }
+    .start-inp { background:#fff; color:#111827; border:1px solid #cbd5e1; border-radius:5px; padding:3px 5px; font-size:11px; width:100%; }
+    .start-apply { background:#2563eb; color:#fff; border:none; border-radius:5px; padding:4px 6px; font-size:10px; font-weight:700; cursor:pointer; width:100%; }
+    .start-apply.confirmed { background:#16a34a; }
+    .start-apply:disabled { opacity:.45; cursor:default; }
+
+    .top-panel { background:#fff; padding:8px 12px; }
+    .top-panel-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+    .top-toggle { background:#f3f4f6; border:1px solid var(--border); border-radius:6px; padding:3px 9px; font-size:11px; font-weight:700; color:#374151; cursor:pointer; white-space:nowrap; }
+    .top-panel-body { display:flex; align-items:stretch; gap:12px; margin-top:8px; height:280px; overflow:hidden; }
+    .panel-resizer { height:9px; background:#e5e7eb; border-top:1px solid var(--border); border-bottom:1px solid var(--border); cursor:ns-resize; display:flex; align-items:center; justify-content:center; user-select:none; touch-action:none; }
+    .panel-resizer::after { content:""; width:44px; height:3px; border-radius:99px; background:#9ca3af; }
+    .panel-resizer:hover, .panel-resizer.active { background:#dbeafe; }
+    .panel-resizer:hover::after, .panel-resizer.active::after { background:#2563eb; }
+    .prog-tools { background:#fff; border-bottom:1px solid var(--border); padding:8px 12px; display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+    .prog-tools .btn { padding:5px 9px; font-size:11px; }
+    .legend { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-left:auto; justify-content:flex-end; }
+    .leg-item { display:inline-flex; align-items:center; gap:5px; font-size:11px; padding:3px 8px; border-radius:999px; background:#f3f4f6; cursor:pointer; user-select:none; border:1px solid transparent; }
+    .leg-item.active { border-color:#111827; background:#dbeafe; font-weight:700; }
+    .leg-item.dim, .bar.dim, .chip.dim { opacity:.22; }
+    .leg-dot { width:10px; height:10px; border-radius:50%; }
+    .bookings-box { flex:0 1 500px; height:100%; background:#f8fafc; border:1px solid var(--border); border-radius:8px; overflow:auto; font-size:11px; min-width:260px; }
+    .bookings-box table { width:100%; border-collapse:collapse; }
+    .bookings-box th { position:sticky; top:0; z-index:2; background:#000; color:#fff; text-align:left; padding:4px 8px; font-weight:600; }
+    .bookings-box td { padding:4px 8px; border-top:1px solid #e5e7eb; white-space:nowrap; vertical-align:top; }
+    .bookings-box td.bk-desc { white-space:normal; max-width:220px; color:#374151; }
+
+    .tray { background:#fff; border-bottom:1px solid var(--border); padding:8px 12px; }
+    .tray-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700; cursor:pointer; color:#374151; }
+    .tray-items { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; min-height:24px; }
+    .chip { min-width:190px; max-width:320px; height:36px; padding:3px 8px; border-radius:6px; color:#fff; font-size:11px; line-height:1.2; cursor:grab; user-select:none; display:flex; flex-direction:column; justify-content:center; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; box-shadow:0 1px 2px rgba(0,0,0,.2); }
+    .chip.selected, .bar.selected { outline:3px solid #facc15; z-index:10; }
+    .chip.del-bar, .bar.del-bar { background:#78350f !important; border:2px dashed #fbbf24 !important; color:#fef3c7 !important; }
+    .bar.con-bar { background:repeating-linear-gradient(45deg,#991b1b,#991b1b 8px,#7f1d1d 8px,#7f1d1d 16px) !important; border:2px solid #fca5a5 !important; color:#fff !important; }
+
+    .hint { background:#eff6ff; color:#1e40af; font-size:12px; padding:6px 12px; border-bottom:1px solid #bfdbfe; display:none; justify-content:space-between; align-items:center; }
+    .grid-wrap { overflow-x:auto; background:#fff; }
+    .grid { min-width:900px; }
+    .grid-header { display:flex; border-bottom:2px solid #cbd5e1; background:#f8fafc; position:sticky; top:0; z-index:15; }
+    .day-col-hd { width:142px; min-width:142px; padding:6px 8px; font-size:11px; font-weight:700; color:#475569; border-right:1px solid var(--border); }
+    .hours-track { flex:1; display:grid; grid-template-columns:0.25fr repeat(9, 1fr); position:relative; align-items:end; }
+    .hour-lbl { font-size:10px; font-weight:700; color:#475569; padding:6px 3px; border-right:1px solid #e5e7eb; text-align:left; overflow:hidden; }
+
+    .day-row { display:flex; border-bottom:1px solid var(--border); min-height:66px; }
+    .day-col { width:142px; min-width:142px; padding:6px 8px; background:#f8fafc; border-right:1px solid var(--border); display:flex; flex-direction:column; gap:2px; font-size:12px; font-weight:700; }
+    .day-sub { font-size:10px; font-weight:600; color:#4b5563; }
+    .day-tag { display:inline-block; font-size:9px; font-weight:700; padding:1px 4px; border-radius:4px; width:fit-content; }
+    .tag-hol { background:#dbeafe; color:#1e40af; }
+    .tag-fri { background:#fef3c7; color:#92400e; }
+    .tag-con { background:#fee2e2; color:#b91c1c; }
+    .day-btns { display:flex; gap:3px; margin-top:2px; }
+    .push-btn { background:#e5e7eb; border:none; border-radius:4px; font-size:10px; padding:1px 5px; cursor:pointer; color:#374151; }
+    .del-btn { background:#fee2e2; border:none; border-radius:4px; font-size:10px; padding:1px 5px; cursor:pointer; color:#b91c1c; font-weight:700; }
+
+    .timeline { flex:1; position:relative; min-height:64px; background:#fff; }
+    .cells { position:absolute; inset:0; display:grid; grid-template-columns:0.25fr repeat(18, 0.5fr); }
+    .cell { border-right:1px solid #f1f5f9; height:100%; cursor:pointer; }
+    .cell.hr-border { border-right:1px solid #e2e8f0; }
+    .cell.drag-over { background:rgba(59,130,246,.18); }
+    .shade { position:absolute; top:0; bottom:0; background:repeating-linear-gradient(-45deg,rgba(107,114,128,.14),rgba(107,114,128,.14) 5px,rgba(107,114,128,.06) 5px,rgba(107,114,128,.06) 10px); pointer-events:none; z-index:1; }
+    .dry-block { background:repeating-linear-gradient(45deg,#f3f4f6,#f3f4f6 6px,#e5e7eb 6px,#e5e7eb 12px); color:#4b5563; font-size:10px; font-weight:600; padding:2px 8px; border-bottom:1px dashed #d1d5db; position:relative; z-index:2; pointer-events:none; }
+    .bars-layer { position:relative; z-index:3; padding:4px 0; pointer-events:none; }
+    .lane { position:relative; height:40px; margin-bottom:3px; pointer-events:none; }
+    .bar { position:absolute; top:1px; height:36px; border-radius:6px; color:#fff; padding:2px 7px; font-size:11px; line-height:1.25; overflow:hidden; cursor:grab; user-select:none; box-shadow:0 1px 3px rgba(0,0,0,.22); display:flex; flex-direction:column; justify-content:center; pointer-events:auto; }
+    body.dragging .bar { pointer-events:none; }
+    .bar-title { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .bar-sub { font-size:10px; opacity:.92; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .bar.over8 { outline:2px solid #dc2626; box-shadow:0 0 0 2px #fecaca; }
+    .badge-flag { background:#dc2626; color:#fff; border-radius:4px; padding:0 4px; font-size:10px; margin-right:3px; }
+    .badge-ok { background:#16a34a; color:#fff; border-radius:4px; padding:0 4px; font-size:10px; margin-left:4px; }
+    .badge-dry { background:#d97706; color:#fff; border-radius:4px; padding:0 4px; font-size:10px; margin-left:4px; font-weight:700; }
+
+    .drag-tip { position:fixed; z-index:80; background:#1e40af; color:#fff; padding:4px 8px; border-radius:6px; font-size:12px; font-weight:700; pointer-events:none; display:none; box-shadow:0 3px 10px rgba(0,0,0,.3); }
+    .tooltip { position:fixed; z-index:60; background:#111827; color:#fff; padding:8px 10px; border-radius:8px; font-size:12px; max-width:310px; pointer-events:none; display:none; box-shadow:0 4px 12px rgba(0,0,0,.3); line-height:1.4; }
+    @media (hover: none), (pointer: coarse) { .tooltip { display:none !important; } }
+
+    .toast { position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:95; padding:10px 18px; border-radius:8px; font-size:13px; font-weight:700; color:#fff; box-shadow:0 6px 20px rgba(0,0,0,.4); display:none; text-align:center; max-width:92vw; }
+    .toast.show { display:block; }
+    .toast.ok { background:#15803d; border:1px solid #22c5e0; }
+    .toast.warn { background:#b45309; border:1px solid #f59e0b; }
+    .toast.info { background:#1d4ed8; border:1px solid #3b82f6; }
+
+    .sorter-wrap { flex:1 1 480px; min-width:260px; height:100%; overflow-y:auto; padding-right:4px; }
+    .sorter-tools { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px; align-items:center; }
+    .sorter-tools .btn { padding:5px 9px; font-size:11px; }
+    .sorter-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr)); gap:8px; }
+    .s-bucket { background:#fff; border:1px solid var(--border); border-radius:8px; padding:8px; min-height:110px; }
+    .s-bucket.over-cap { border-color:#dc2626; background:#fef2f2; }
+    .s-bucket.drag-over { border-color:#2563eb; background:#eff6ff; }
+    .s-bhead { display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700; margin-bottom:6px; padding-bottom:5px; border-bottom:1px solid #e5e7eb; gap:6px; }
+    .s-card { background:#f8fafc; border-left:4px solid #3b82f6; border-radius:6px; padding:6px 8px; margin-bottom:6px; font-size:11px; cursor:grab; }
+    .s-card.selected { outline:2px solid #f59e0b; background:#fffbeb; }
+    .s-meter { height:6px; background:#e5e7eb; border-radius:99px; overflow:hidden; margin-bottom:6px; }
+    .s-meter-fill { height:100%; background:#16a34a; }
+    .s-meter-fill.red { background:#dc2626; }
+
+    /* Black Footer Toolbar */
+    .footer { position:fixed; bottom:0; left:0; right:0; z-index:35; background:#000; border-top:1px solid #27272a; padding:8px 12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; box-shadow:0 -2px 8px rgba(0,0,0,.25); }
+    #statusText { color:#d4d4d8 !important; font-size:12px; }
+    .footer-btns { display:flex; flex-wrap:wrap; gap:6px; }
+    .btn { border:none; border-radius:7px; padding:8px 13px; font-size:12px; font-weight:700; cursor:pointer; }
+    .btn-pri { background:#2563eb; color:#fff; }
+    .btn-grn { background:#15803d; color:#fff; }
+    .btn-amb { background:#d97706; color:#fff; }
+    .btn-sec { background:#e5e7eb; color:#111827; }
+    .btn-red { background:#dc2626; color:#fff; }
+    .btn:disabled { opacity:.45; cursor:default; }
+
+    .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:70; display:none; align-items:center; justify-content:center; padding:14px; }
+    .modal { background:#fff; border-radius:10px; width:100%; max-width:440px; max-height:90vh; overflow-y:auto; padding:16px; box-shadow:0 10px 25px rgba(0,0,0,.25); }
+    .modal h3 { margin:0 0 10px; font-size:15px; }
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+    .modal label { display:block; font-size:11px; font-weight:700; color:#4b5563; margin-bottom:3px; }
+    .modal input, .modal select { width:100%; padding:7px 8px; border:1px solid var(--border); border-radius:6px; font-size:13px; }
+    .time-wrap { display:flex; gap:4px; }
+    .modal-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-top:12px; }
+    .mat-list { background:#f8fafc; border:1px solid #e5e7eb; border-radius:6px; padding:8px; margin-bottom:10px; font-size:12px; max-height:170px; overflow-y:auto; }
+    .conflict-list { background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:8px 10px; font-size:12px; color:#991b1b; margin-bottom:10px; max-height:220px; overflow-y:auto; }
+    .conflict-list li { margin-bottom:5px; }
+
+    @media print { .topbar-tools, .top-panel, .panel-resizer, .prog-tools, .tray, .hint, .footer, #addDayBtn, .day-btns { display:none !important; } body { padding-bottom:0; background:#fff; } .grid { min-width:0; } }
+  </style>
+</head>
+<body>
+
+  <!-- HOME / PROPERTY LIST -->
+  <div id="homeScreen">
+    <div class="home-bar">
+      <div style="font-weight:700;font-size:15px;">Inspection Assistant</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="userLabel" style="font-size:12px;color:#a1a1aa;"></span>
+        <button id="loginBtn" class="btn btn-pri" onclick="signIn()">Sign in with Microsoft</button>
+      </div>
+    </div>
+    <div class="home-wrap">
+      <div id="errorBox"></div>
+      <div id="propListView" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 style="margin:0;">Properties</h3>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-pri" onclick="openJobModal(false)">+ New Job</button>
+            <button class="btn btn-sec" onclick="loadAllData()">Sync</button>
+          </div>
+        </div>
+        <div id="propList"></div>
+      </div>
+
+      <div id="propDetailView" style="display:none;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+          <button class="btn btn-sec" onclick="showPropList()">← Back</button>
+          <button id="openChkBtn" class="btn btn-pri" style="display:none;" onclick="openChecklistView()">Checklist</button>
+          <button id="addTaskBtn" class="btn btn-pri" onclick="openTaskModal(null)">+ Add Task</button>
+          <button class="btn btn-sec" onclick="openJobMaterialsModal()">Materials</button>
+          <button id="openProgBtn" class="btn btn-pri" onclick="openWorkProgram()">Work Program</button>
+          <button id="markReadyBtn" class="btn btn-grn" onclick="toggleJobLock()">Mark Ready</button>
+          <div class="menu-wrap">
+            <button class="btn btn-sec" onclick="togglePropMenu(event)" style="padding:8px 12px;">⋮</button>
+            <div id="propMenuDrop" class="menu-drop">
+              <button onclick="closePropMenu();openJobModal(true)">✏️ Edit Job Details</button>
+              <button onclick="closePropMenu();openSummaryModal()">📋 Inspection Summary</button>
+              <button onclick="closePropMenu();openWorkProgram();setTimeout(openPdfModal,100)">📄 Schedule PDF</button>
+              <button onclick="closePropMenu();deleteCurrentJob()" style="color:#dc2626;">🗑️ Delete Job</button>
+            </div>
+          </div>
+        </div>
+        <div id="propStatusStrip" class="status-strip"></div>
+        <div id="propHeader" class="p-card" style="cursor:default;"></div>
+        <h3 style="margin:12px 0 8px;">Tasks</h3>
+        <div id="taskList"></div>
+      </div>
+
+      <div id="checklistView" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <button class="btn btn-sec" onclick="closeChecklistView()">← Property</button>
+          <div id="chkProgressLbl" style="font-weight:700;font-size:13px;">Checklist</div>
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;cursor:pointer;">
+            <input id="hideDoneChk" type="checkbox" style="width:auto;" onchange="renderChecklistRooms()"> Hide Completed
+          </label>
+        </div>
+        <div id="checklistRooms"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WORK PROGRAM SCREEN (Exact WorkSchedule.html) -->
+  <div id="scheduleScreen" style="display:none;">
+    <div class="topbar">
+      <div class="topbar-left">
+        <button class="tab" onclick="closeWorkProgram()">← Property</button>
+        <div>
+          <div style="font-size:14px;font-weight:700;">Work Program</div>
+          <div id="propRef" style="font-size:11px;color:#a1a1aa;"></div>
+        </div>
+        <div class="pill-group">
+          <span id="progBadge" class="pill prog-pill">Unconfirmed</span>
+          <span id="bookedCounter" class="pill booked-pill">Booked: 0/0</span>
+          <span id="srBadge" class="pill sr-pill" style="display:none;">School Run</span>
+        </div>
+      </div>
+      <div class="topbar-tools">
+        <button class="tab" onclick="copyProgramme()">Copy</button>
+        <button class="tab" onclick="openPdfModal()">PDF</button>
+        <button class="tab" onclick="toggleFullscreen()" title="Fullscreen">⛶</button>
+      </div>
+    </div>
+
+    <div id="programView">
+      <div class="top-panel">
+        <div class="top-panel-head">
+          <span style="font-size:12px;font-weight:700;color:#374151;">SOR Sorter &amp; Bookings</span>
+          <button id="topPanelToggle" class="top-toggle" type="button" onclick="toggleTopPanel()">Hide ▼</button>
+        </div>
+        <div id="topPanelBody" class="top-panel-body">
+          <div id="sorterView" class="sorter-wrap"></div>
+          <div id="bookingsBox" class="bookings-box" style="display:none;"></div>
+        </div>
+      </div>
+      <div id="panelResizer" class="panel-resizer" title="Drag up or down to resize"></div>
+
+      <div class="prog-tools">
+        <button id="colorBtn" class="btn btn-sec" onclick="toggleColorMode()">Colour: Trade</button>
+        <button class="btn btn-pri" onclick="runAutoSchedule(false)">Auto Sort</button>
+        <button class="btn btn-amb" onclick="runAutoSchedule(true)" title="Re-split >cap tasks & re-sort">Re-Split</button>
+        <div id="legend" class="legend"></div>
+      </div>
+
+      <div class="tray" ondragover="event.preventDefault()" ondrop="onDropTray(event)">
+        <div class="tray-head" onclick="toggleTray()">
+          <span id="trayTitle">Unscheduled Tray (0)</span>
+          <span id="trayArrow">▼</span>
+        </div>
+        <div id="trayItems" class="tray-items"></div>
+      </div>
+
+      <div id="moveHint" class="hint">
+        <span id="moveHintText">Tap a day/time cell to place the selected bar</span>
+        <button class="btn btn-sec" style="padding:3px 8px;" onclick="cancelMove()">Cancel</button>
+      </div>
+
+      <div class="grid-wrap">
+        <div class="grid">
+          <div class="grid-header">
+            <div class="day-col-hd">
+              <div>Day / Date</div>
+              <div class="start-wrap">
+                <input id="startDateInp" class="start-inp" type="date" title="Day 1 Start Date" onchange="onStartDatePick(this.value)">
+                <button id="applyStartBtn" class="start-apply" type="button" onclick="applyStartDate()" disabled>Apply</button>
+              </div>
+            </div>
+            <div id="hoursHeader" class="hours-track"></div>
+          </div>
+          <div id="daysContainer"></div>
+        </div>
+      </div>
+
+      <div style="padding:10px 12px;text-align:center;">
+        <button id="addDayBtn" class="btn btn-pri" style="width:100%;max-width:320px;" onclick="addDay()">+ Add Day</button>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span id="statusText">Ready</span>
+      <div class="footer-btns">
+        <button class="btn btn-sec" onclick="openOverridePopup()">Skip / Override</button>
+        <button id="saveBtn" class="btn btn-pri" onclick="saveAll('')" disabled>Save Draft</button>
+        <button id="confirmBtn" class="btn btn-grn" onclick="confirmProgram()">Confirm Program</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dragTip" class="drag-tip"></div>
+  <div id="tooltip" class="tooltip"></div>
+  <div id="toast" class="toast"></div>
+
+  <!-- TASK BAR MODAL -->
+  <div id="editModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('editModalBg')">
+    <div class="modal">
+      <h3 id="modalTitle">Edit Scheduled Bar</h3>
+      <div class="form-grid">
+        <div>
+          <label>Day</label>
+          <select id="mDay"></select>
+        </div>
+        <div>
+          <label>Start Time</label>
+          <select id="mHour"></select>
+        </div>
+        <div>
+          <label>Booked Date</label>
+          <input id="mBookedDate" type="date">
+        </div>
+        <div>
+          <label>Booked Time</label>
+          <div class="time-wrap">
+            <input id="mBookedTime" type="time" min="07:30" max="18:00" onfocus="if(!this.value){this.value='08:00';this.dataset.preset='1';}" oninput="this.dataset.preset='0'">
+            <button type="button" class="btn btn-sec" style="padding:4px 8px;" onclick="const el=document.getElementById('mBookedTime');el.value='';el.dataset.preset='0';" title="Clear time">×</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-sec" onclick="startMoveFromModal()">Move</button>
+        <button class="btn btn-red" onclick="moveModalToTray()">Unschedule</button>
+        <button class="btn btn-sec" onclick="closeModal('editModalBg')">Close</button>
+        <button class="btn btn-pri" onclick="applyModal()">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DELIVERY BAR MODAL -->
+  <div id="delModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('delModalBg')">
+    <div class="modal">
+      <h3 id="delModalTitle">Material Delivery</h3>
+      <div id="delMatList" class="mat-list"></div>
+      <div class="form-grid">
+        <div>
+          <label>Delivery Day</label>
+          <select id="dDay"></select>
+        </div>
+        <div>
+          <label>Delivery Time</label>
+          <select id="dHour"></select>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="splitDelBtn" class="btn btn-amb" onclick="toggleDeliverySplit()">Split by SOR</button>
+        <button class="btn btn-sec" onclick="startMoveDelivery()">Move</button>
+        <button class="btn btn-red" onclick="unscheduleDelivery()">Unschedule</button>
+        <button class="btn btn-sec" onclick="closeModal('delModalBg')">Close</button>
+        <button class="btn btn-pri" onclick="applyDeliveryModal()">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTRACTOR MODAL -->
+  <div id="conModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('conModalBg')">
+    <div class="modal">
+      <h3 id="conModalTitle">External / Asbestos Contractor</h3>
+      <div class="form-grid">
+        <div>
+          <label>Contractor Type</label>
+          <select id="cType">
+            <option value="Asbestos Removal">Asbestos Removal</option>
+            <option value="Scaffolding">Scaffolding</option>
+            <option value="Specialist Contractor">Specialist Contractor</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div>
+          <label>Details / Notes</label>
+          <input id="cLabel" type="text" placeholder="e.g. Air test & enclosure">
+        </div>
+        <div>
+          <label>Start Day</label>
+          <select id="cDay"></select>
+        </div>
+        <div>
+          <label>Start Time</label>
+          <select id="cHour"></select>
+        </div>
+        <div>
+          <label>Duration</label>
+          <select id="cDur">
+            <option value="60">1 hour</option>
+            <option value="120">2 hours</option>
+            <option value="240">Half day (4h)</option>
+            <option value="480" selected>Full day (8h)</option>
+            <option value="960">2 Full days</option>
+            <option value="1440">3 Full days</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;padding-top:18px;">
+          <input id="cNoOther" type="checkbox" style="width:auto;" checked>
+          <label for="cNoOther" style="margin:0;">No Other Trades</label>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="delConBtn" class="btn btn-red" style="display:none;" onclick="deleteContractor()">Delete</button>
+        <button class="btn btn-sec" onclick="closeModal('conModalBg')">Close</button>
+        <button class="btn btn-pri" onclick="saveContractor()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDF MODAL -->
+  <div id="pdfModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('pdfModalBg')">
+    <div class="modal">
+      <h3>Export Work Program PDF</h3>
+      <div class="form-grid">
+        <div>
+          <label>Version</label>
+          <select id="pdfMode" onchange="document.getElementById('custLangWrap').style.display=this.value==='customer'?'block':'none'">
+            <option value="internal">Internal Schedule (Full)</option>
+            <option value="customer">Customer Schedule (Scaled Down)</option>
+          </select>
+        </div>
+        <div id="custLangWrap" style="display:none;">
+          <label>Language</label>
+          <select id="pdfLang">
+            <option value="en">English</option>
+            <option value="pl">Polish</option>
+            <option value="ro">Romanian</option>
+            <option value="ar">Arabic</option>
+            <option value="ur">Urdu</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-sec" onclick="closeModal('pdfModalBg')">Close</button>
+        <button class="btn btn-pri" onclick="generateSchedulePdf()">Open Printable PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFLICT MODAL -->
+  <div id="conflictModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('conflictModalBg')">
+    <div class="modal">
+      <h3>Schedule Conflicts Found</h3>
+      <ul id="conflictList" class="conflict-list"></ul>
+      <div class="modal-actions">
+        <button class="btn btn-sec" onclick="closeModal('conflictModalBg')">Fix First</button>
+        <button class="btn btn-amb" onclick="closeModal('conflictModalBg');saveAll('Overridden');">Override &amp; Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STANDALONE OVERRIDE MODAL -->
+  <!-- STANDALONE OVERRIDE MODAL -->
+  <div id="overrideModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('overrideModalBg')">
+    <div class="modal">
+      <h3>Skip / Override Work Program?</h3>
+      <p style="font-size:13px;color:#374151;">This marks the Work Program as <b>Overridden</b> without running conflict checks.</p>
+      <div class="modal-actions">
+        <button class="btn btn-sec" onclick="closeModal('overrideModalBg')">Cancel</button>
+        <button class="btn btn-amb" onclick="confirmStandaloneOverride()">Confirm Override</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEW / EDIT JOB MODAL -->
+  <div id="jobModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('jobModalBg')">
+    <div class="modal" style="max-width:500px;">
+      <h3 id="jobModalTitle">New Job</h3>
+      <div class="form-grid">
+        <div>
+          <label>Inspection Ref (Auto or Numeric)</label>
+          <input id="jRef" type="text" placeholder="e.g. RB141201 or 123456">
+        </div>
+        <div>
+          <label>Section *</label>
+          <select id="jSection" onchange="onJobFormChange()">
+            <option value="Maintenance">Maintenance</option>
+            <option value="Void">Void</option>
+            <option value="Disrepair">Disrepair</option>
+          </select>
+        </div>
+        <div>
+          <label>Inspection Type *</label>
+          <select id="jType" onchange="onJobFormChange()">
+            <option value="Partial">Partial (Single Repairs)</option>
+            <option value="Full">Full Inspection</option>
+          </select>
+        </div>
+        <div>
+          <label>Property Type</label>
+          <select id="jPropType">
+            <option value="">— Select —</option>
+            <option value="House">House</option>
+            <option value="Flat">Flat</option>
+            <option value="Bungalow">Bungalow</option>
+            <option value="Maisonette">Maisonette</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label>Address / Postcode (Optional — for Weather)</label>
+        <input id="jAddress" type="text" placeholder="e.g. NE10 8QT">
+      </div>
+
+      <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;font-weight:700;">
+        <label style="display:inline-flex;align-items:center;gap:5px;margin:0;"><input id="jPets" type="checkbox" style="width:auto;"> Has Pets</label>
+        <label style="display:inline-flex;align-items:center;gap:5px;margin:0;"><input id="jSchoolRun" type="checkbox" style="width:auto;"> Avoid School Run</label>
+        <label id="jPriWrap" style="display:inline-flex;align-items:center;gap:5px;margin:0;"><input id="jPri" type="checkbox" style="width:auto;"> PRI Completed *</label>
+      </div>
+
+      <div id="jRoomsWrap" style="display:none;border-top:1px solid #e5e7eb;padding-top:10px;margin-bottom:10px;">
+        <div style="font-size:11px;font-weight:700;color:#4b5563;margin-bottom:6px;">FULL INSPECTION ROOMS &amp; AREAS</div>
+        <div class="form-grid">
+          <div><label>Bedrooms</label><input id="jBeds" type="number" min="0" max="8" value="2"></div>
+          <div><label>Bathrooms</label><input id="jBaths" type="number" min="0" max="4" value="1"></div>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px;">
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jWC" type="checkbox" style="width:auto;"> Separate WC</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jFrontG" type="checkbox" style="width:auto;"> Front Garden</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jRearG" type="checkbox" style="width:auto;"> Rear Garden</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jShed" type="checkbox" style="width:auto;"> Shed</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jLoft" type="checkbox" style="width:auto;"> Loft</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jGarage" type="checkbox" style="width:auto;"> Garage</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jOutB" type="checkbox" style="width:auto;"> OutBuildings</label>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-sec" onclick="closeModal('jobModalBg')">Cancel</button>
+        <button id="saveJobBtn" class="btn btn-pri" onclick="saveJobForm()">Save Job</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEDICATED INSPECTION SUMMARY MODAL -->
+  <!-- DEDICATED INSPECTION SUMMARY MODAL -->
+  <div id="summaryModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('summaryModalBg')">
+    <div class="modal" style="max-width:520px;">
+      <h3>Inspection Summary</h3>
+      <div id="summaryTextBox" class="sum-box"></div>
+      <div class="modal-actions">
+        <button class="btn btn-sec" onclick="closeModal('summaryModalBg')">Close</button>
+        <button class="btn btn-pri" onclick="copyInspectionSummary()">Copy Summary</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT REPAIR TASK + SOR & MATERIAL PICKER MODAL -->
+  <div id="taskModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('taskModalBg')">
+    <div class="modal" style="max-width:560px;">
+      <h3 id="taskModalTitle">Add Repair Task</h3>
+      <div class="form-grid">
+        <div>
+          <label>Room / Location *</label>
+          <input id="tLoc" list="roomOptions" placeholder="e.g. Kitchen">
+          <datalist id="roomOptions">
+            <option value="Front External"><option value="Rear External"><option value="Hallway">
+            <option value="Living Room"><option value="Kitchen"><option value="Bathroom">
+            <option value="Bedroom 1"><option value="Bedroom 2"><option value="Bedroom 3">
+            <option value="Landing"><option value="Stairs"><option value="WC"><option value="Loft">
+          </datalist>
+        </div>
+        <div>
+          <label>Trade Filter</label>
+          <select id="tTrade" onchange="renderSorSearchResults()"></select>
+        </div>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label>Search SOR (Code or Keywords)</label>
+        <input id="tSorSearch" type="text" placeholder="Type keywords e.g. gully, skim, door..." oninput="renderSorSearchResults()">
+        <div id="tSorResults" class="sor-results"></div>
+        <div id="tPickedSorInfo" style="margin-top:6px;font-size:12px;font-weight:700;color:#1e40af;"></div>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label>Task Description *</label>
+        <input id="tDesc" type="text" placeholder="Site description">
+      </div>
+
+      <div class="form-grid">
+        <div>
+          <label>Quantity <span id="tUomLbl" class="muted"></span></label>
+          <input id="tQty" type="number" step="0.01" min="0.01" value="1" oninput="recalcTaskTotals()">
+        </div>
+        <div>
+          <label>Totals (Auto)</label>
+          <div id="tTotalsBox" style="padding:7px 8px;background:#f8fafc;border:1px solid var(--border);border-radius:6px;font-size:12px;font-weight:700;">£0.00 • 0.0h</div>
+        </div>
+        <div>
+          <label>Asbestos Status</label>
+          <select id="tAsbestos">
+            <option value="Not Required">Not Required</option>
+            <option value="Check Required">Check Required</option>
+            <option value="Cleared">Cleared</option>
+          </select>
+        </div>
+        <div>
+          <label>Damage Cause</label>
+          <select id="tCause">
+            <option value="Fair Wear & Tear">Fair Wear &amp; Tear</option>
+            <option value="Weather / Storm">Weather / Storm</option>
+            <option value="Structural / Utility Fault">Structural / Utility Fault</option>
+            <option value="Third Party / Vandalism">Third Party / Vandalism</option>
+            <option value="Accidental Damage">Accidental Damage (Recharge)</option>
+            <option value="Wilful Damage">Wilful Damage (Recharge)</option>
+            <option value="Tenant Neglect / Misuse">Tenant Neglect / Misuse (Recharge)</option>
+            <option value="Unauthorised Alteration">Unauthorised Alteration (Recharge)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Related SORs (Only on New / Parent Tasks) -->
+      <div id="tRelSorSection" style="margin-bottom:10px;border-top:1px solid #e5e7eb;padding-top:8px;">
+        <label>Related SORs (Tick to spawn companion tasks)</label>
+        <div id="tRelSorTags" class="tag-grid"></div>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <input id="tAddRelSorInp" list="allSorDatalist" placeholder="Add missing related SOR code..." style="font-size:12px;">
+          <button type="button" class="btn btn-sec" style="padding:5px 10px;font-size:11px;" onclick="appendMissingRelatedSor()">+ Link SOR</button>
+        </div>
+      </div>
+
+      <!-- Suggested Materials Calculator -->
+      <div style="margin-bottom:10px;border-top:1px solid #e5e7eb;padding-top:8px;">
+        <label>Materials (Tick required &amp; choose Order / Van Stock)</label>
+        <div id="tMatTags"></div>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <input id="tAddMatInp" list="allMatDatalist" placeholder="Add missing material ID..." style="font-size:12px;">
+          <button type="button" class="btn btn-sec" style="padding:5px 10px;font-size:11px;" onclick="appendMissingMaterial()">+ Link Material</button>
+        </div>
+      </div>
+
+      <datalist id="allSorDatalist"></datalist>
+      <datalist id="allMatDatalist"></datalist>
+
+      <div class="modal-actions">
+        <button id="delTaskBtn" class="btn btn-red" style="display:none;margin-right:auto;" onclick="deleteTaskFromModal()">Delete</button>
+        <button class="btn btn-sec" onclick="closeModal('taskModalBg')">Cancel</button>
+        <button id="saveTaskBtn" class="btn btn-pri" onclick="saveTaskForm()">Save Task</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JOB MATERIALS ROLLUP MODAL -->
+  <div id="jobMatsModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('jobMatsModalBg')">
+    <div class="modal" style="max-width:540px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">Job Materials</h3>
+        <button class="btn btn-sec" style="padding:5px 10px;font-size:11px;" onclick="setAllMaterialsVanStock()">All Van Stock</button>
+      </div>
+      <div id="jobMatsRollupBox" class="mat-list" style="max-height:200px;"></div>
+      <label>Per-Task Material Lines (Tap to toggle Order / Van Stock)</label>
+      <div id="jobMatsLinesBox" class="mat-list" style="max-height:240px;"></div>
+      <div class="modal-actions">
+        <button class="btn btn-sec" onclick="closeModal('jobMatsModalBg')">Close</button>
+        <button class="btn btn-pri" onclick="copyMaterialsOrder()">Copy Order List</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CLIENT_ID = "2a3b31c5-46b3-4f3e-9e04-368ddf350c9c";
+
+    const FILES = {
+      main: "/iA App/InspectionAssistant.xlsx",
+      static: "/iA App/InspectionAssistantStatic.xlsx",
+      config: "/iA App/InspectionAssistantConfig.xlsx"
+    };
+
+    const UK_BANK_HOLIDAYS = [
+      "2026-12-25","2026-12-28","2027-01-01","2027-03-26","2027-03-29","2027-05-03",
+      "2027-05-31","2027-08-30","2027-12-27","2027-12-28","2028-01-03","2028-04-14",
+      "2028-04-17","2028-05-01","2028-05-29","2028-08-28","2028-12-25","2028-12-26"
+    ];
+
+    const NEWCASTLE_SCHOOL_HOLIDAYS = [
+      ["2026-10-26","2026-10-30"],["2026-12-19","2027-01-03"],["2027-02-15","2027-02-19"],
+      ["2027-03-26","2027-04-11"],["2027-05-31","2027-06-04"],["2027-07-17","2027-09-05"],
+      ["2027-10-25","2027-10-29"],["2027-12-18","2028-01-03"],["2028-02-14","2028-02-18"],
+      ["2028-04-08","2028-04-23"],["2028-05-29","2028-06-02"],["2028-07-22","2028-09-03"]
+    ];
+
+    const msalInstance = new msal.PublicClientApplication({
+      auth: {
+        clientId: CLIENT_ID,
+        authority: "https://login.microsoftonline.com/common",
+        redirectUri: window.location.origin
+      }
+    });
+
+    let appData = { properties: [], tasks: [], materials: [], responses: [], pool: [], sors: [], matCatalog: [], checklist: [], users: [], user: null };
+    let showMoreDetails = false;
+    let editingExistingJob = false;
+
+    let state = {
+      propertyId: "", inspectionRef: "", avoidSchoolRun: false, programStatus: "",
+      tasks: [], deliveries: [], contractors: [],
+      visibleDays: 1, dirty: false,
+      selectedItem: null, dragItem: null,
+      selectedTaskId: null, dragTaskId: null, extraGroups: [],
+      trayOpen: true, topPanelOpen: true,
+      colorBy: "trade", filterVal: null,
+      startDate: "", pendingStartDate: "", startConfirmed: false,
+      editModalBarId: null, editModalDelId: null, editConId: null
+    };
+
+    /* ================= GRAPH API HELPERS ================= */
+    async function getToken() {
+      const account = msalInstance.getAllAccounts()[0];
+      const res = await msalInstance.acquireTokenSilent({ scopes: ["Files.ReadWrite"], account });
+      return res.accessToken;
+    }
+
+    async function readTable(filePath, tableName, optional = false) {
+      const token = await getToken();
+      const base = `https://graph.microsoft.com/v1.0/me/drive/root:${filePath}:/workbook/tables/${tableName}`;
+      const [colRes, rowRes] = await Promise.all([
+        fetch(`${base}/columns`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${base}/rows`, { headers: { Authorization: `Bearer ${token}` } })
+      ]);
+      if (!colRes.ok || !rowRes.ok) {
+        if (optional) return [];
+        const err = await rowRes.json().catch(() => ({}));
+        throw new Error(`Failed reading ${filePath} -> ${tableName}: ${err.error?.message || rowRes.status}`);
+      }
+      const headers = (await colRes.json()).value.map(c => c.name);
+      const rows = (await rowRes.json()).value;
+      return rows.map((r, idx) => {
+        const obj = { _rowIndex: idx, _headers: headers, _raw: [...r.values[0]] };
+        headers.forEach((h, i) => obj[h] = r.values[0][i]);
+        return obj;
+      });
+    }
+
+    async function patchTableRow(filePath, tableName, rowIndex, rowArray) {
+      const token = await getToken();
+      const url = `https://graph.microsoft.com/v1.0/me/drive/root:${filePath}:/workbook/tables/${tableName}/rows/itemAt(index=${rowIndex})`;
+      const res = await fetch(url, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ values: [rowArray] })
+      });
+      if (!res.ok) throw new Error(`Save failed (${tableName} row ${rowIndex})`);
+    }
+
+    async function addTableRow(filePath, tableName, rowArray) {
+      const token = await getToken();
+      const url = `https://graph.microsoft.com/v1.0/me/drive/root:${filePath}:/workbook/tables/${tableName}/rows/add`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ values: [rowArray] })
+      });
+      if (!res.ok) throw new Error(`Insert failed (${tableName})`);
+    }
+
+    async function deleteTableRow(filePath, tableName, rowIndex) {
+      const token = await getToken();
+      const url = `https://graph.microsoft.com/v1.0/me/drive/root:${filePath}:/workbook/tables/${tableName}/rows/itemAt(index=${rowIndex})`;
+      const res = await fetch(url, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error(`Delete failed (${tableName} row ${rowIndex})`);
+    }
+
+    function setColVal(rawArr, headers, colName, val) {
+      const idx = headers.findIndex(h => String(h || "").trim().toLowerCase() === colName.toLowerCase());
+      if (idx > -1) rawArr[idx] = val;
+    }
+
+    function excelSerialToIso(v) {
+      if (!v && v !== 0) return "";
+      if (typeof v === "number" && v > 20000) {
+        const dt = new Date(Math.round((v - 25569) * 86400 * 1000));
+        return dt.toISOString().slice(0, 10);
+      }
+      const s = String(v).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+      const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+      return s;
+    }
+
+    function excelTimeToStr(v) {
+      if (!v && v !== 0) return "";
+      if (typeof v === "number" && v > 0 && v < 1) {
+        const mins = Math.round(v * 1440);
+        return `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+      }
+      return String(v).trim();
+    }
+
+    /* ================= AUTH & HOME VIEWS ================= */
+    async function signIn() {
+      try {
+        document.getElementById("errorBox").textContent = "";
+        const loginRes = await msalInstance.loginPopup({ scopes: ["Files.ReadWrite"] });
+        document.getElementById("loginBtn").style.display = "none";
+        document.getElementById("propListView").style.display = "block";
+        await loadAllData(loginRes.account.username);
+      } catch (e) {
+        document.getElementById("errorBox").textContent = e.message;
+      }
+    }
+
+    async function loadAllData(emailOverride) {
+      try {
+        document.getElementById("errorBox").textContent = "";
+        document.getElementById("propList").innerHTML = "<p class='muted'>Loading OneDrive tables...</p>";
+
+        const email = (emailOverride || msalInstance.getAllAccounts()[0]?.username || "").toLowerCase();
+        const [users, properties, tasks, materials, responses, pool, sors, matCatalog, checklist] = await Promise.all([
+          readTable(FILES.config, "Users", true),
+          readTable(FILES.main, "PropertyProfile"),
+          readTable(FILES.main, "Tasks"),
+          readTable(FILES.main, "TaskMaterials", true),
+          readTable(FILES.main, "ChecklistResponses", true),
+          readTable(FILES.main, "ChecklistPool", true),
+          readTable(FILES.static, "SORs", true),
+          readTable(FILES.static, "MaterialCatalog", true),
+          readTable(FILES.static, "CheckList", true)
+        ]);
+
+        appData = { users, properties, tasks, materials, responses, pool, sors, matCatalog, checklist };
+        const matched = users.find(u => String(u.Email || "").toLowerCase() === email);
+        appData.user = matched || { Email: email, DisplayName: email, Role: "Admin" };
+        document.getElementById("userLabel").textContent = `${appData.user.DisplayName || email} (${appData.user.Role || "Admin"})`;
+
+        renderPropList();
+      } catch (e) {
+        document.getElementById("errorBox").textContent = e.message;
+        document.getElementById("propList").innerHTML = "";
+      }
+    }
+
+    function getPropChecks_(p) {
+      const pid = String(p.PropertyID);
+      const pTasks = appData.tasks.filter(t =>
+        String(t.PropertyID) === pid &&
+        !String(t.TaskID || "").startsWith("PRE-") &&
+        String(t.IsDraft || "").toUpperCase() !== "TRUE"
+      );
+      const preTask = appData.tasks.find(t => String(t.PropertyID) === pid && String(t.TaskID || "").startsWith("PRE-"));
+      const isFull = String(p.InspectionType || "").toLowerCase() === "full";
+
+      let checkDone = true, checkTxt = "N/A";
+      if (isFull) {
+        const res = preTask ? appData.responses.filter(r => String(r.TaskID) === String(preTask.TaskID)) : [];
+        const answered = res.filter(r => String(r.Result || "").trim() !== "").length;
+        checkDone = res.length > 0 && answered === res.length;
+        checkTxt = res.length ? `${answered}/${res.length}` : "0/0";
+      }
+
+      const grpDone = pTasks.length > 0 && pTasks.every(t => Number(t.SORGroup) > 0);
+      const woDone = String(p.ProgramStatus || "") === "Confirmed" || String(p.ProgramStatus || "") === "Overridden" || (pTasks.length > 0 && pTasks.every(t => Number(t.WorkDay) > 0));
+      const pMats = appData.materials.filter(m => String(m.PropertyID) === pid);
+      const matDone = pMats.length > 0;
+      const asbFlag = pTasks.some(t => String(t.AsbestosStatus || "").toLowerCase() === "check required");
+
+      return { isFull, checkDone, checkTxt, grpDone, woDone, matDone, matCount: pMats.length, asbFlag, taskCount: pTasks.length };
+    }
+
+    function renderPropList() {
+      const el = document.getElementById("propList");
+      if (!appData.properties.length) {
+        el.innerHTML = "<p class='muted'>No properties found.</p>";
+        return;
+      }
+      el.innerHTML = appData.properties.map(p => {
+        const ref = p.InspectionRef || p.AID || p.PropertyID;
+        const isTempRef = /^[A-Za-z]/.test(String(ref));
+        const c = getPropChecks_(p);
+        const dot = ok => `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${ok ? "#16a34a" : "#dc2626"};margin-right:4px;"></span>`;
+        return `<div class="p-card" onclick="openPropDetail('${p.PropertyID}')">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:4px;">
+            <div>
+              <span class="p-badge ${String(p.Section).toLowerCase() === 'void' ? 'void' : 'maint'}">${p.Section || 'N/A'}</span>
+              <span class="p-badge">${p.InspectionType || 'Partial'}</span>
+              <span class="p-badge" style="background:${p.AutoStatus==='Ready'?'#dcfce7':'#f3f4f6'};">${p.AutoStatus || 'Draft'}</span>
+            </div>
+            <div class="muted" title="Checklist • Groups • Materials • Work Program • Asbestos">
+              ${c.isFull ? dot(c.checkDone) : ""}${dot(c.grpDone)}${dot(c.matDone)}${dot(c.woDone)}${dot(!c.asbFlag)}
+            </div>
+          </div>
+          <div style="font-weight:700;font-size:15px;color:${isTempRef ? "#b45309" : "#111827"};">${ref} ${p.Address ? "— " + p.Address : ""}</div>
+          <div class="muted" style="margin-top:4px;">${p.PropertyType || "Property"} • ${c.taskCount} Tasks • ${p.InspectionWeather || ""}</div>
+        </div>`;
+      }).join("");
+    }
+
+    function showPropList() {
+      showMoreDetails = false;
+      closePropMenu();
+      document.getElementById("propDetailView").style.display = "none";
+      document.getElementById("propListView").style.display = "block";
+      renderPropList();
+    }
+
+    function togglePropMenu(ev) {
+      ev.stopPropagation();
+      const d = document.getElementById("propMenuDrop");
+      d.style.display = d.style.display === "block" ? "none" : "block";
+    }
+    function closePropMenu() {
+      const d = document.getElementById("propMenuDrop");
+      if (d) d.style.display = "none";
+    }
+    document.addEventListener("click", closePropMenu);
+
+    function openPropDetail(pid) {
+      const p = appData.properties.find(x => String(x.PropertyID) === String(pid));
+      if (!p) return;
+      state.propertyId = String(p.PropertyID);
+      closePropMenu();
+
+      document.getElementById("propListView").style.display = "none";
+      document.getElementById("propDetailView").style.display = "block";
+
+      const c = getPropChecks_(p);
+      ddocument.getElementById("openChkBtn").style.display = c.isFull ? "inline-block" : "none";
+      document.getElementById("propStatusStrip").innerHTML =
+        (c.isFull ? `<span class="st-pill ${c.checkDone ? "st-grn" : "st-red"}" onclick="openChecklistView()">Checklist: ${c.checkTxt}</span>` : "") +
+        `<span class="st-pill ${c.grpDone ? "st-grn" : "st-red"}" onclick="openWorkProgram()">SOR Groups: ${c.grpDone ? "✓" : "⚠"}</span>` +
+        `<span class="st-pill ${c.matDone ? "st-grn" : "st-red"}">Materials: ${c.matCount}</span>` +
+        `<span class="st-pill ${c.asbFlag ? "st-red" : "st-grn"}">Asbestos: ${c.asbFlag ? "Check Req" : "✓"}</span>` +
+        `<span class="st-pill ${c.woDone ? "st-grn" : "st-red"}" onclick="openWorkProgram()">Work Program: ${p.ProgramStatus || (c.woDone ? "Set" : "Unset")}</span>`;
+
+      const locked = ["Ready", "In Progress", "Completed"].includes(String(p.AutoStatus || ""));
+      const readyBtn = document.getElementById("markReadyBtn");
+      readyBtn.textContent = locked ? `🔒 ${p.AutoStatus} (Unlock)` : "Mark Ready";
+      readyBtn.className = locked ? "btn btn-amb" : "btn btn-grn";
+      document.getElementById("addTaskBtn").style.display = locked ? "none" : "inline-block";
+
+      const reqSteps = String(p.RequiredSteps || "").split(",").map(s => s.trim()).filter(Boolean);
+      const allSteps = ["Checklist", "SOR Groups", "Materials", "Work Program", "Asbestos"];
+      const ref = p.InspectionRef || p.AID || p.PropertyID;
+      const isTempRef = /^[A-Za-z]/.test(String(ref));
+
+      const pTasks = appData.tasks.filter(t =>
+        String(t.PropertyID) === String(pid) &&
+        !String(t.TaskID || "").startsWith("PRE-") &&
+        String(t.IsDraft || "").toUpperCase() !== "TRUE"
+      );
+      const totalCost = pTasks.reduce((s, t) => s + (Number(t.TotalCost) || 0), 0);
+
+      document.getElementById("propHeader").innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div>
+            <div class="muted">${p.Section || ""} • ${p.InspectionType || "Partial"} • Status: <b>${p.AutoStatus || "Draft"}</b></div>
+            <h3 style="margin:4px 0;color:${isTempRef ? "#b45309" : "#111827"};">${ref} ${p.Address ? "— " + p.Address : ""}</h3>
+            <div class="muted">Total SOR Value: <b>£${totalCost.toFixed(2)}</b> • ${pTasks.length} Tasks</div>
+          </div>
+          <button class="btn btn-sec" style="padding:5px 10px;font-size:11px;" onclick="showMoreDetails=!showMoreDetails;openPropDetail('${pid}')">
+            ${showMoreDetails ? "Less ▲" : "More ▼"}
+          </button>
+        </div>
+
+        <div style="margin-top:8px;">
+          <span class="muted" style="font-weight:700;">Required Steps:</span>
+          <div class="step-chips">
+            ${allSteps.map(st => `<span class="step-chip ${reqSteps.includes(st) ? "on" : ""}" onclick="toggleReqStep('${st}')">${reqSteps.includes(st) ? "✓ " : ""}${st}</span>`).join("")}
+          </div>
+        </div>
+
+        ${showMoreDetails ? `<div class="extra-grid">
+          <div><b>Property:</b> ${p.PropertyType || "—"}</div>
+          <div><b>Beds / Baths:</b> ${p.NumberOfBedrooms || 0} / ${p.NumberOfBathrooms || 0}</div>
+          <div><b>Pets:</b> ${p.HasPets || "No"}</div>
+          <div><b>School Run:</b> ${p.AvoidSchoolRun || "No"}</div>
+          <div><b>PRI:</b> ${p.IsPRI || "—"}</div>
+          <div><b>Weather:</b> ${p.InspectionWeather || "—"}</div>
+          <div><b>Portal Ref:</b> ${p.PortalJobRef || "—"}</div>
+          <div><b>Assigned:</b> ${p.AssignedUser1 || "—"}</div>
+        </div>` : ""}
+      `;
+
+      document.getElementById("taskList").innerHTML = pTasks.length
+        ? pTasks.map(t => `
+          <div class="p-card" onclick="${locked ? "" : `openTaskModal('${t.TaskID}')`}" style="${locked ? "cursor:default;" : ""}${t.ParentTaskID ? "margin-left:18px;border-left:3px solid #3b82f6;" : ""}">
+            <div>
+              <span class="p-badge">${t.Location || "Room"}</span>
+              <span class="p-badge">${t.Trade || "Trade"}</span>
+              ${String(t.AsbestosStatus || "").toLowerCase() === "check required" ? `<span class="p-badge" style="background:#fee2e2;color:#991b1b;">⚠ Asbestos</span>` : ""}
+              ${String(t.IsRechargeable || "").toUpperCase() === "TRUE" || String(t.IsRechargeable || "").toLowerCase() === "yes" ? `<span class="p-badge" style="background:#fef3c7;color:#92400e;">Recharge</span>` : ""}
+              <span class="muted">Day ${t.WorkDay || "—"} • Grp ${t.SORGroup || 0}</span>
+            </div>
+            <div style="font-weight:600;margin-top:6px;">${t.ParentTaskID ? "↳ " : ""}${t.TaskDescription || ""}</div>
+            <div class="muted" style="margin-top:4px;">SOR: ${t.PrintedSORs || t.SORKey || "—"} • Qty: ${t.Qty || 1} ${t.UOM || ""} • ${(Number(t.TotalTimeMins || 60)/60).toFixed(1)}h • £${Number(t.TotalCost || 0).toFixed(2)}</div>
+          </div>`).join("")
+        : "<p class='muted'>No active tasks for this property.</p>";
+    }
+
+    async function toggleReqStep(stepName) {
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+      if (!p) return;
+      const list = String(p.RequiredSteps || "").split(",").map(s => s.trim()).filter(Boolean);
+      const idx = list.indexOf(stepName);
+      if (idx > -1) list.splice(idx, 1);
+      else list.push(stepName);
+      p.RequiredSteps = list.join(", ");
+      const row = [...p._raw];
+      setColVal(row, p._headers, "RequiredSteps", p.RequiredSteps);
+      await patchTableRow(FILES.main, "PropertyProfile", p._rowIndex, row);
+      openPropDetail(state.propertyId);
+    }
+
+    async function toggleJobLock() {
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+      if (!p) return;
+      const locked = ["Ready", "In Progress", "Completed"].includes(String(p.AutoStatus || ""));
+      if (!locked) {
+        const ref = String(p.InspectionRef || "").trim();
+        if (/^[A-Za-z]/.test(ref)) {
+          showToast_("Replace temporary letter Ref (" + ref + ") with numeric work ref first", "warn");
+          return;
+        }
+        const c = getPropChecks_(p);
+        const req = String(p.RequiredSteps || "").split(",").map(s => s.trim());
+        if (c.asbFlag) { showToast_("Resolve Asbestos Check Required items first", "warn"); return; }
+        if (req.includes("Checklist") && c.isFull && !c.checkDone) { showToast_("Complete Full Inspection Checklist first", "warn"); return; }
+        if (req.includes("SOR Groups") && !c.grpDone) { showToast_("Group all SORs first", "warn"); return; }
+        if (req.includes("Materials") && !c.matDone) { showToast_("Add Materials first", "warn"); return; }
+        if (req.includes("Work Program") && !c.woDone) { showToast_("Confirm Work Program first", "warn"); return; }
+      }
+      const nextStatus = locked ? "Draft" : "Ready";
+      p.AutoStatus = nextStatus;
+      const row = [...p._raw];
+      setColVal(row, p._headers, "AutoStatus", nextStatus);
+      await patchTableRow(FILES.main, "PropertyProfile", p._rowIndex, row);
+      showToast_(nextStatus === "Ready" ? "🔒 Job Marked Ready" : "Job Unlocked to Draft", "ok");
+      openPropDetail(state.propertyId);
+    }
+
+    /* ================= NEW / EDIT JOB MODAL ================= */
+    function genAutoRef_() {
+      const name = String(appData.user?.DisplayName || appData.user?.Email || "XX").trim();
+      const parts = name.split(/\s+/);
+      const initials = (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : name.slice(0, 2)).toUpperCase().replace(/[^A-Z]/g, "X");
+      const now = new Date();
+      const ddmm = String(now.getDate()).padStart(2, "0") + String(now.getMonth() + 1).padStart(2, "0");
+      const prefix = initials + ddmm;
+      const existing = appData.properties.filter(p => String(p.InspectionRef || "").startsWith(prefix)).length;
+      return prefix + String(existing + 1).padStart(2, "0");
+    }
+
+    function onJobFormChange() {
+      const sec = document.getElementById("jSection").value;
+      const typ = document.getElementById("jType").value;
+      document.getElementById("jPriWrap").style.display = (sec === "Maintenance" || sec === "Disrepair") ? "inline-flex" : "none";
+      document.getElementById("jRoomsWrap").style.display = typ === "Full" ? "block" : "none";
+    }
+
+    function openJobModal(isEdit) {
+      editingExistingJob = !!isEdit;
+      const p = isEdit ? appData.properties.find(x => String(x.PropertyID) === state.propertyId) : null;
+      document.getElementById("jobModalTitle").textContent = isEdit ? "Edit Job Details" : "New Job";
+      document.getElementById("jRef").value = p ? (p.InspectionRef || "") : genAutoRef_();
+      document.getElementById("jSection").value = p ? (p.Section || "Maintenance") : "Maintenance";
+      document.getElementById("jType").value = p ? (p.InspectionType || "Partial") : "Partial";
+      document.getElementById("jPropType").value = p ? (p.PropertyType || "") : "";
+      document.getElementById("jAddress").value = p ? (p.Address || "") : "";
+      document.getElementById("jPets").checked = p ? /^(TRUE|YES|Y)$/i.test(String(p.HasPets || "")) : false;
+      document.getElementById("jSchoolRun").checked = p ? /^(TRUE|YES|Y)$/i.test(String(p.AvoidSchoolRun || "")) : false;
+      document.getElementById("jPri").checked = p ? /^(TRUE|YES|Y)$/i.test(String(p.IsPRI || "")) : false;
+      document.getElementById("jBeds").value = p ? (p.NumberOfBedrooms || 0) : 2;
+      document.getElementById("jBaths").value = p ? (p.NumberOfBathrooms || 0) : 1;
+      document.getElementById("jWC").checked = p ? /^(TRUE|YES|Y)$/i.test(String(p.SeparateWC || "")) : false;
+      document.getElementById("jFrontG").checked = p ? /^(TRUE|YES|Y)$/i.test(String(p.FrontGarden || "")) : false;
+      document.getElementById("jRearG").checked = p ? /^(TRUE|YES|Y)$/i.test(String(p.RearGarden || "")) : false;
+      document.getElementById("jShed").checked = p ? /^(TRUE|YES|Y)$/i.test(String(p.Shed || "")) : false;
+      document.getElementById("jLoft").checked = p ? /^(TRUE|YES|Y)$/i.test(String(p.Loft || "")) : false;
+      document.getElementById("jGarage").checked = p ? /^(TRUE|YES|Y)$/i.test(String(p.Garage || "")) : false;
+      document.getElementById("jOutB").checked = p ? /^(TRUE|YES|Y)$/i.test(String(p.OutBuildings || "")) : false;
+      onJobFormChange();
+      document.getElementById("jobModalBg").style.display = "flex";
+    }
+
+    async function fetchUkWeather_(addr) {
+      const m = String(addr || "").toUpperCase().match(/\b([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b/);
+      if (!m) return "";
+      try {
+        const pcRes = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(m[1])}`);
+        const pc = await pcRes.json();
+        if (pc.status !== 200) return "";
+        const wRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${pc.result.latitude}&longitude=${pc.result.longitude}&current_weather=true`);
+        const w = await wRes.json();
+        return w.current_weather ? `${w.current_weather.temperature}°C, Wind ${w.current_weather.windspeed} km/h` : "";
+      } catch (e) { return ""; }
+    }
+
+    async function saveJobForm() {
+      const btn = document.getElementById("saveJobBtn");
+      const sec = document.getElementById("jSection").value;
+      const typ = document.getElementById("jType").value;
+      const pri = document.getElementById("jPri").checked;
+      if ((sec === "Maintenance" || sec === "Disrepair") && !pri) {
+        showToast_("PRI must be ticked for Maintenance / Disrepair jobs", "warn");
+        return;
+      }
+
+      try {
+        btn.disabled = true;
+        btn.textContent = "Saving...";
+        const ref = document.getElementById("jRef").value.trim() || genAutoRef_();
+        const addr = document.getElementById("jAddress").value.trim();
+        const weather = addr ? await fetchUkWeather_(addr) : "";
+
+        const fields = {
+          InspectionRef: ref,
+          Address: addr,
+          Section: sec,
+          InspectionType: typ,
+          PropertyType: document.getElementById("jPropType").value,
+          HasPets: document.getElementById("jPets").checked ? "Yes" : "No",
+          AvoidSchoolRun: document.getElementById("jSchoolRun").checked ? "Yes" : "No",
+          IsPRI: pri ? "Yes" : "No",
+          NumberOfBedrooms: typ === "Full" ? Number(document.getElementById("jBeds").value) || 0 : "",
+          NumberOfBathrooms: typ === "Full" ? Number(document.getElementById("jBaths").value) || 0 : "",
+          SeparateWC: typ === "Full" && document.getElementById("jWC").checked ? "Yes" : "No",
+          FrontGarden: typ === "Full" && document.getElementById("jFrontG").checked ? "Yes" : "No",
+          RearGarden: typ === "Full" && document.getElementById("jRearG").checked ? "Yes" : "No",
+          Shed: typ === "Full" && document.getElementById("jShed").checked ? "Yes" : "No",
+          Loft: typ === "Full" && document.getElementById("jLoft").checked ? "Yes" : "No",
+          Garage: typ === "Full" && document.getElementById("jGarage").checked ? "Yes" : "No",
+          OutBuildings: typ === "Full" && document.getElementById("jOutB").checked ? "Yes" : "No"
+        };
+        if (weather) fields.InspectionWeather = weather;
+
+        if (editingExistingJob) {
+          const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+          const row = [...p._raw];
+          Object.entries(fields).forEach(([k, v]) => setColVal(row, p._headers, k, v));
+          await patchTableRow(FILES.main, "PropertyProfile", p._rowIndex, row);
+          closeModal("jobModalBg");
+          await loadAllData();
+          openPropDetail(state.propertyId);
+        } else {
+          const templateHeaders = appData.properties[0]?._headers || [];
+          const newPid = Math.random().toString(16).slice(2, 10);
+          const newRow = new Array(templateHeaders.length).fill("");
+          Object.entries(fields).forEach(([k, v]) => setColVal(newRow, templateHeaders, k, v));
+          setColVal(newRow, templateHeaders, "PropertyID", newPid);
+          setColVal(newRow, templateHeaders, "AID", ref);
+          setColVal(newRow, templateHeaders, "AssignedUser1", appData.user?.Email || "");
+          setColVal(newRow, templateHeaders, "DateTimeCreated", new Date().toISOString());
+          setColVal(newRow, templateHeaders, "AutoStatus", "Draft");
+          setColVal(newRow, templateHeaders, "RequiredSteps", typ === "Full" ? "Checklist, SOR Groups, Materials, Work Program, Asbestos" : "SOR Groups, Materials, Work Program, Asbestos");
+          await addTableRow(FILES.main, "PropertyProfile", newRow);
+
+          // If Full Inspection, claim a ChecklistPool batch & create parent PRE- task
+          if (typ === "Full" && appData.pool.length && appData.tasks.length) {
+            const batchRow = appData.pool[0];
+            const batchId = String(batchRow.BatchID || "").trim();
+            if (batchId) {
+              const tHeaders = appData.tasks[0]._headers;
+              const tRow = new Array(tHeaders.length).fill("");
+              setColVal(tRow, tHeaders, "TaskID", batchId);
+              setColVal(tRow, tHeaders, "PropertyID", newPid);
+              setColVal(tRow, tHeaders, "InspectionType", "Full Inspection");
+              await addTableRow(FILES.main, "Tasks", tRow);
+              await deleteTableRow(FILES.main, "ChecklistPool", batchRow._rowIndex);
+            }
+          }
+
+          closeModal("jobModalBg");
+          await loadAllData();
+          openPropDetail(newPid);
+        }
+        showToast_("✓ Job saved", "ok");
+      } catch (e) {
+        showToast_(e.message, "warn");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Job";
+      }
+    }
+
+    async function deleteCurrentJob() {
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+      if (!p || !confirm(`Delete job ${p.InspectionRef || p.PropertyID} and all its tasks?`)) return;
+      const pTasks = appData.tasks.filter(t => String(t.PropertyID) === state.propertyId).sort((a, b) => b._rowIndex - a._rowIndex);
+      for (const t of pTasks) await deleteTableRow(FILES.main, "Tasks", t._rowIndex);
+      const pMats = appData.materials.filter(m => String(m.PropertyID) === state.propertyId).sort((a, b) => b._rowIndex - a._rowIndex);
+      for (const m of pMats) await deleteTableRow(FILES.main, "TaskMaterials", m._rowIndex);
+      await deleteTableRow(FILES.main, "PropertyProfile", p._rowIndex);
+      await loadAllData();
+      showPropList();
+      showToast_("Job deleted", "info");
+    }
+
+    /* ================= DEDICATED INSPECTION SUMMARY ================= */
+    function openSummaryModal() {
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+      if (!p) return;
+      const ref = p.InspectionRef || p.AID || p.PropertyID;
+      const pTasks = appData.tasks.filter(t =>
+        String(t.PropertyID) === state.propertyId &&
+        !String(t.TaskID || "").startsWith("PRE-") &&
+        String(t.IsDraft || "").toUpperCase() !== "TRUE"
+      );
+
+      const byRoom = new Map();
+      pTasks.forEach(t => {
+        const rm = t.Location || "General";
+        if (!byRoom.has(rm)) byRoom.set(rm, []);
+        const asb = String(t.AsbestosStatus || "").toLowerCase() === "check required" ? " [ASBESTOS CHECK]" : "";
+        byRoom.get(rm).push(`- ${t.Trade || "General"}: ${t.TaskDescription || ""} (${t.PrintedSORs || t.SORKey || "—"} x${t.Qty || 1} ${t.UOM || ""})${asb}`);
+      });
+
+      const lines = [`INSPECTION SUMMARY: ${ref}${p.Address ? " — " + p.Address : ""} (${p.Section || ""})`];
+      if (!byRoom.size) lines.push("\nNo repair tasks logged.");
+      else byRoom.forEach((items, rm) => lines.push(`\n${rm}:\n${items.join("\n")}`));
+
+      document.getElementById("summaryTextBox").textContent = lines.join("\n");
+      document.getElementById("summaryModalBg").style.display = "flex";
+    }
+
+    function copyInspectionSummary() {
+      const txt = document.getElementById("summaryTextBox").textContent;
+      navigator.clipboard?.writeText(txt);
+      showToast_("✓ Summary copied to clipboard", "ok");
+    }
+
+    /* ================= ADD / EDIT REPAIR TASK + SOR & MATERIAL ENGINE ================= */
+    let taskForm = { editTaskId: null, sorKey: "", relSors: [], matPicks: [] };
+
+    function getPrintedSorCode_(sorRow, propSection) {
+      if (!sorRow) return "";
+      const isVoid = String(propSection || "").toLowerCase() === "void";
+      const vCode = String(sorRow.VoidCode || sorRow.Void_Code || "").trim();
+      const rCode = String(sorRow.RMCode || sorRow.RM_Code || sorRow.SORKey || "").trim();
+      return isVoid ? (vCode || rCode) : (rCode || vCode);
+    }
+
+    function openTaskModal(taskId) {
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+      if (!p) return;
+      const existing = taskId ? appData.tasks.find(t => String(t.TaskID) === String(taskId)) : null;
+
+      taskForm = {
+        editTaskId: existing ? String(existing.TaskID) : null,
+        sorKey: existing ? String(existing.SORKey || "").trim() : "",
+        relSors: [],
+        matPicks: []
+      };
+
+      document.getElementById("taskModalTitle").textContent = existing ? "Edit Repair Task" : "Add Repair Task";
+      document.getElementById("delTaskBtn").style.display = existing ? "inline-block" : "none";
+      document.getElementById("tRelSorSection").style.display = (existing && existing.ParentTaskID) ? "none" : "block";
+
+      // Populate Trade filter & datalists
+      const trades = [...new Set(appData.sors.map(s => String(s.Trade || "").trim()).filter(Boolean))].sort();
+      document.getElementById("tTrade").innerHTML = `<option value="">All Trades</option>` + trades.map(tr => `<option value="${tr}">${tr}</option>`).join("");
+      document.getElementById("allSorDatalist").innerHTML = appData.sors.map(s => `<option value="${s.SORKey}">${s.Trade || ""} — ${s.SORDesc || ""}</option>`).join("");
+      document.getElementById("allMatDatalist").innerHTML = appData.matCatalog.map(m => `<option value="${m.MaterialID}">${m.MaterialLabel || m.MaterialName || m.MaterialID}</option>`).join("");
+
+      document.getElementById("tLoc").value = existing ? (existing.Location || "") : "";
+      document.getElementById("tTrade").value = existing ? (existing.Trade || "") : "";
+      document.getElementById("tSorSearch").value = "";
+      document.getElementById("tDesc").value = existing ? (existing.TaskDescription || "") : "";
+      document.getElementById("tQty").value = existing ? (Number(existing.Qty) || 1) : 1;
+      document.getElementById("tAsbestos").value = existing ? (existing.AsbestosStatus || "Not Required") : "Not Required";
+      document.getElementById("tCause").value = existing ? (existing.DamageCause || "Fair Wear & Tear") : "Fair Wear & Tear";
+
+      // Pre-load existing TaskMaterials if editing
+      if (existing) {
+        const exMats = appData.materials.filter(m => String(m.TaskID) === String(existing.TaskID));
+        taskForm.matPicks = exMats.map(m => ({
+          matId: String(m.MaterialID || "").trim(),
+          checked: true,
+          supply: String(m.SupplyMethod || "Order")
+        }));
+      }
+
+      renderSorSearchResults();
+      if (taskForm.sorKey) selectSorKey(taskForm.sorKey, true);
+      else {
+        document.getElementById("tPickedSorInfo").textContent = "";
+        renderRelatedAndMaterials_();
+      }
+      document.getElementById("taskModalBg").style.display = "flex";
+    }
+
+    function renderSorSearchResults() {
+      const trFilter = document.getElementById("tTrade").value;
+      const q = document.getElementById("tSorSearch").value.trim().toLowerCase();
+      const words = q.split(/\s+/).filter(Boolean);
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+
+      const matches = appData.sors.filter(s => {
+        if (String(s.IsActive || "").toUpperCase() === "FALSE") return false;
+        if (trFilter && String(s.Trade || "").trim() !== trFilter) return false;
+        if (!words.length) return true;
+        const hay = `${s.SORKey || ""} ${s.RMCode || ""} ${s.VoidCode || ""} ${s.Trade || ""} ${s.SORDesc || ""} ${s.SearchKeywords || ""}`.toLowerCase();
+        return words.every(w => hay.includes(w));
+      }).slice(0, 35);
+
+      document.getElementById("tSorResults").innerHTML = matches.length
+        ? matches.map(s => {
+          const code = getPrintedSorCode_(s, p?.Section);
+          const picked = String(s.SORKey) === taskForm.sorKey ? "picked" : "";
+          return `<div class="sor-opt ${picked}" onclick="selectSorKey('${s.SORKey}', false)">
+            <b>${code}</b> (${s.Trade || ""}) — ${s.SORDesc || ""}
+            <span class="muted">[£${Number(s.RechargeCost || 0).toFixed(2)} / ${s.UOM || "NO"} · ${s.TimeMins || 60}m]</span>
+          </div>`;
+        }).join("")
+        : `<div class="muted" style="padding:8px;">No matching SORs found.</div>`;
+    }
+
+    function selectSorKey(key, keepExistingDesc) {
+      const s = appData.sors.find(x => String(x.SORKey).toUpperCase() === String(key).toUpperCase());
+      if (!s) return;
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+      taskForm.sorKey = String(s.SORKey);
+
+      if (!keepExistingDesc) {
+        if (!document.getElementById("tDesc").value.trim()) document.getElementById("tDesc").value = s.SORDesc || "";
+        if (!document.getElementById("tTrade").value) document.getElementById("tTrade").value = s.Trade || "";
+        const minQ = Number(s.MinQty) || 0;
+        if (minQ > 0 && Number(document.getElementById("tQty").value) < minQ) document.getElementById("tQty").value = minQ;
+      }
+
+      const code = getPrintedSorCode_(s, p?.Section);
+      document.getElementById("tPickedSorInfo").textContent = `Selected: ${code} — ${s.SORDesc || ""}`;
+      document.getElementById("tUomLbl").textContent = `(${s.UOM || "NO"}${s.MinQty || s.MaxQty ? ` · Min ${s.MinQty || 0} / Max ${s.MaxQty || "∞"}` : ""})`;
+
+      // Load suggested materials from SORs[RelatedMaterials]
+      const relMatIds = String(s.RelatedMaterials || "").split(",").map(x => x.trim()).filter(Boolean);
+      relMatIds.forEach(mid => {
+        if (!taskForm.matPicks.some(x => x.matId === mid)) {
+          taskForm.matPicks.push({ matId: mid, checked: false, supply: "Order" });
+        }
+      });
+
+      renderSorSearchResults();
+      recalcTaskTotals();
+      renderRelatedAndMaterials_();
+    }
+
+    function recalcTaskTotals() {
+      const s = appData.sors.find(x => String(x.SORKey) === taskForm.sorKey);
+      const qty = Number(document.getElementById("tQty").value) || 1;
+      const cost = s ? (Number(s.RechargeCost) || 0) * qty : 0;
+      const mins = s ? (Number(s.TimeMins) || 60) * qty : 60 * qty;
+      document.getElementById("tTotalsBox").textContent = `£${cost.toFixed(2)} • ${(mins / 60).toFixed(1)}h (${mins}m)`;
+      renderRelatedAndMaterials_();
+    }
+
+    function renderRelatedAndMaterials_() {
+      const s = appData.sors.find(x => String(x.SORKey) === taskForm.sorKey);
+      const relIds = s ? String(s.RelatedSORs || "").split(",").map(x => x.trim()).filter(Boolean) : [];
+      document.getElementById("tRelSorTags").innerHTML = relIds.length
+        ? relIds.map(rk => {
+          const rs = appData.sors.find(x => String(x.SORKey).toUpperCase() === rk.toUpperCase());
+          const on = taskForm.relSors.includes(rk);
+          return `<span class="tag-chk ${on ? "on" : ""}" onclick="toggleRelSor('${rk}')">
+            ${on ? "✓ " : "+ "}${rk}${rs ? " — " + String(rs.SORDesc || "").slice(0, 34) : ""}
+          </span>`;
+        }).join("")
+        : `<span class="muted">No linked SORs on this code.</span>`;
+
+      const qty = Number(document.getElementById("tQty").value) || 1;
+      document.getElementById("tMatTags").innerHTML = taskForm.matPicks.length
+        ? taskForm.matPicks.map((mp, idx) => {
+          const cat = appData.matCatalog.find(m => String(m.MaterialID) === mp.matId);
+          const cov = Number(cat?.CoveragePerUnit) || 1;
+          const wast = Number(cat?.DefaultWastagePct) || 0;
+          const rawQty = (qty * (1 + wast)) / cov;
+          const ordQty = Math.max(1, Math.ceil(rawQty));
+          const lbl = cat ? (cat.MaterialLabel || cat.MaterialName || mp.matId) : mp.matId;
+          const uom = cat?.OrderUOM || "NO";
+          return `<div class="mat-row-edit">
+            <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+              <input type="checkbox" style="width:auto;" ${mp.checked ? "checked" : ""} onchange="taskForm.matPicks[${idx}].checked=this.checked">
+              <span><b>${lbl}</b> — ${ordQty} ${uom}</span>
+            </label>
+            <select style="width:auto;padding:3px 6px;font-size:11px;" onchange="taskForm.matPicks[${idx}].supply=this.value">
+              <option value="Order" ${mp.supply === "Order" ? "selected" : ""}>Order</option>
+              <option value="Van Stock" ${mp.supply === "Van Stock" ? "selected" : ""}>Van Stock</option>
+            </select>
+          </div>`;
+        }).join("")
+        : `<span class="muted">No materials linked yet.</span>`;
+    }
+
+    function toggleRelSor(rk) {
+      const i = taskForm.relSors.indexOf(rk);
+      if (i > -1) taskForm.relSors.splice(i, 1);
+      else taskForm.relSors.push(rk);
+      renderRelatedAndMaterials_();
+    }
+
+    async function appendMissingRelatedSor() {
+      const val = document.getElementById("tAddRelSorInp").value.trim().toUpperCase();
+      const s = appData.sors.find(x => String(x.SORKey) === taskForm.sorKey);
+      if (!val || !s) return;
+      const list = [...new Set([...String(s.RelatedSORs || "").split(",").map(x => x.trim()).filter(Boolean), val])];
+      s.RelatedSORs = list.join(", ");
+      if (!taskForm.relSors.includes(val)) taskForm.relSors.push(val);
+      const row = [...s._raw];
+      setColVal(row, s._headers, "RelatedSORs", s.RelatedSORs);
+      await patchTableRow(FILES.static, "SORs", s._rowIndex, row);
+      document.getElementById("tAddRelSorInp").value = "";
+      renderRelatedAndMaterials_();
+      showToast_(`✓ Linked ${val} to ${s.SORKey}`, "ok");
+    }
+
+    async function appendMissingMaterial() {
+      const val = document.getElementById("tAddMatInp").value.trim();
+      if (!val) return;
+      if (!taskForm.matPicks.some(x => x.matId === val)) {
+        taskForm.matPicks.push({ matId: val, checked: true, supply: "Order" });
+      }
+      const s = appData.sors.find(x => String(x.SORKey) === taskForm.sorKey);
+      if (s) {
+        const list = [...new Set([...String(s.RelatedMaterials || "").split(",").map(x => x.trim()).filter(Boolean), val])];
+        s.RelatedMaterials = list.join(", ");
+        const row = [...s._raw];
+        setColVal(row, s._headers, "RelatedMaterials", s.RelatedMaterials);
+        await patchTableRow(FILES.static, "SORs", s._rowIndex, row);
+      }
+      document.getElementById("tAddMatInp").value = "";
+      renderRelatedAndMaterials_();
+      showToast_(`✓ Added ${val}`, "ok");
+    }
+
+    async function saveTaskForm() {
+      const btn = document.getElementById("saveTaskBtn");
+      const loc = document.getElementById("tLoc").value.trim();
+      const desc = document.getElementById("tDesc").value.trim();
+      if (!loc || !desc) { showToast_("Location and Description are required", "warn"); return; }
+
+      try {
+        btn.disabled = true;
+        btn.textContent = "Saving...";
+        const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+        const s = appData.sors.find(x => String(x.SORKey) === taskForm.sorKey);
+        const qty = Number(document.getElementById("tQty").value) || 1;
+        const printed = getPrintedSorCode_(s, p?.Section) || taskForm.sorKey;
+        const trade = (s?.Trade || document.getElementById("tTrade").value || "General").trim();
+        const unitCost = Number(s?.RechargeCost) || 0;
+        const unitMins = Number(s?.TimeMins) || 60;
+        const cause = document.getElementById("tCause").value;
+        const isRech = ["Accidental Damage", "Wilful Damage", "Tenant Neglect / Misuse", "Unauthorised Alteration"].includes(cause);
+        const asb = document.getElementById("tAsbestos").value;
+        const tHeaders = appData.tasks[0]?._headers || [];
+
+        let mainTaskId = taskForm.editTaskId;
+        if (mainTaskId) {
+          const tRowObj = appData.tasks.find(t => String(t.TaskID) === mainTaskId);
+          const row = [...tRowObj._raw];
+          setColVal(row, tHeaders, "Location", loc);
+          setColVal(row, tHeaders, "Trade", trade);
+          setColVal(row, tHeaders, "SORKey", taskForm.sorKey);
+          setColVal(row, tHeaders, "PrintedSORs", printed);
+          setColVal(row, tHeaders, "TaskDescription", desc);
+          setColVal(row, tHeaders, "Qty", qty);
+          setColVal(row, tHeaders, "UOM", s?.UOM || tRowObj.UOM || "NO");
+          setColVal(row, tHeaders, "TotalCost", +(unitCost * qty).toFixed(2));
+          setColVal(row, tHeaders, "TotalTimeMins", Math.round(unitMins * qty));
+          setColVal(row, tHeaders, "DryDelayDays", Number(s?.DelayDays) || 0);
+          setColVal(row, tHeaders, "WorkStage", s?.DefaultStage || tRowObj.WorkStage || "");
+          setColVal(row, tHeaders, "AsbestosStatus", asb);
+          setColVal(row, tHeaders, "DamageCause", cause);
+          setColVal(row, tHeaders, "IsRechargeable", isRech ? "Yes" : "No");
+          await patchTableRow(FILES.main, "Tasks", tRowObj._rowIndex, row);
+        } else {
+          mainTaskId = Math.random().toString(16).slice(2, 10);
+          const row = new Array(tHeaders.length).fill("");
+          setColVal(row, tHeaders, "TaskID", mainTaskId);
+          setColVal(row, tHeaders, "PropertyID", state.propertyId);
+          setColVal(row, tHeaders, "AID", p?.InspectionRef || p?.AID || state.propertyId);
+          setColVal(row, tHeaders, "Location", loc);
+          setColVal(row, tHeaders, "Trade", trade);
+          setColVal(row, tHeaders, "SORKey", taskForm.sorKey);
+          setColVal(row, tHeaders, "PrintedSORs", printed);
+          setColVal(row, tHeaders, "TaskDescription", desc);
+          setColVal(row, tHeaders, "Qty", qty);
+          setColVal(row, tHeaders, "UOM", s?.UOM || "NO");
+          setColVal(row, tHeaders, "TotalCost", +(unitCost * qty).toFixed(2));
+          setColVal(row, tHeaders, "TotalTimeMins", Math.round(unitMins * qty));
+          setColVal(row, tHeaders, "DryDelayDays", Number(s?.DelayDays) || 0);
+          setColVal(row, tHeaders, "WorkStage", s?.DefaultStage || "");
+          setColVal(row, tHeaders, "AsbestosStatus", asb);
+          setColVal(row, tHeaders, "DamageCause", cause);
+          setColVal(row, tHeaders, "IsRechargeable", isRech ? "Yes" : "No");
+          setColVal(row, tHeaders, "InspectionType", p?.InspectionType || "Partial");
+          setColVal(row, tHeaders, "DateTime", new Date().toISOString());
+          await addTableRow(FILES.main, "Tasks", row);
+        }
+
+        // Spawn checked Related SORs as child tasks
+        for (const rk of taskForm.relSors) {
+          const rs = appData.sors.find(x => String(x.SORKey).toUpperCase() === rk.toUpperCase());
+          const rRow = new Array(tHeaders.length).fill("");
+          setColVal(rRow, tHeaders, "TaskID", Math.random().toString(16).slice(2, 10));
+          setColVal(rRow, tHeaders, "ParentTaskID", mainTaskId);
+          setColVal(rRow, tHeaders, "PropertyID", state.propertyId);
+          setColVal(rRow, tHeaders, "AID", p?.InspectionRef || p?.AID || state.propertyId);
+          setColVal(rRow, tHeaders, "Location", loc);
+          setColVal(rRow, tHeaders, "Trade", rs?.Trade || trade);
+          setColVal(rRow, tHeaders, "SORKey", rk);
+          setColVal(rRow, tHeaders, "PrintedSORs", getPrintedSorCode_(rs, p?.Section) || rk);
+          setColVal(rRow, tHeaders, "TaskDescription", rs?.SORDesc || rk);
+          setColVal(rRow, tHeaders, "Qty", 1);
+          setColVal(rRow, tHeaders, "UOM", rs?.UOM || "NO");
+          setColVal(rRow, tHeaders, "TotalCost", Number(rs?.RechargeCost) || 0);
+          setColVal(rRow, tHeaders, "TotalTimeMins", Number(rs?.TimeMins) || 60);
+          setColVal(rRow, tHeaders, "DryDelayDays", Number(rs?.DelayDays) || 0);
+          setColVal(rRow, tHeaders, "WorkStage", rs?.DefaultStage || "");
+          setColVal(rRow, tHeaders, "AsbestosStatus", asb);
+          setColVal(rRow, tHeaders, "DamageCause", cause);
+          setColVal(rRow, tHeaders, "IsRechargeable", isRech ? "Yes" : "No");
+          await addTableRow(FILES.main, "Tasks", rRow);
+        }
+
+        // Sync TaskMaterials for checked materials
+        if (appData.materials.length) {
+          const mHeaders = appData.materials[0]._headers;
+          const oldMats = appData.materials.filter(m => String(m.TaskID) === mainTaskId).sort((a, b) => b._rowIndex - a._rowIndex);
+          for (const om of oldMats) await deleteTableRow(FILES.main, "TaskMaterials", om._rowIndex);
+
+          for (const mp of taskForm.matPicks.filter(x => x.checked)) {
+            const cat = appData.matCatalog.find(m => String(m.MaterialID) === mp.matId);
+            const cov = Number(cat?.CoveragePerUnit) || 1;
+            const wast = Number(cat?.DefaultWastagePct) || 0;
+            const rawQ = (qty * (1 + wast)) / cov;
+            const mRow = new Array(mHeaders.length).fill("");
+            setColVal(mRow, mHeaders, "TaskMaterialID", Math.random().toString(16).slice(2, 10));
+            setColVal(mRow, mHeaders, "TaskID", mainTaskId);
+            setColVal(mRow, mHeaders, "PropertyID", state.propertyId);
+            setColVal(mRow, mHeaders, "MaterialID", mp.matId);
+            setColVal(mRow, mHeaders, "WastagePct", wast);
+            setColVal(mRow, mHeaders, "RawQty", +rawQ.toFixed(2));
+            setColVal(mRow, mHeaders, "OrderQty", Math.max(1, Math.ceil(rawQ)));
+            setColVal(mRow, mHeaders, "OrderUOM", cat?.OrderUOM || "NO");
+            setColVal(mRow, mHeaders, "SupplyMethod", mp.supply);
+            await addTableRow(FILES.main, "TaskMaterials", mRow);
+          }
+        }
+
+        closeModal("taskModalBg");
+        await loadAllData();
+        openPropDetail(state.propertyId);
+        showToast_("✓ Task saved", "ok");
+      } catch (e) {
+        showToast_(e.message, "warn");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Task";
+      }
+    }
+
+    async function deleteTaskFromModal() {
+      if (!taskForm.editTaskId || !confirm("Delete this task?")) return;
+      const tRow = appData.tasks.find(t => String(t.TaskID) === taskForm.editTaskId);
+      if (tRow) await deleteTableRow(FILES.main, "Tasks", tRow._rowIndex);
+      const mats = appData.materials.filter(m => String(m.TaskID) === taskForm.editTaskId).sort((a, b) => b._rowIndex - a._rowIndex);
+      for (const m of mats) await deleteTableRow(FILES.main, "TaskMaterials", m._rowIndex);
+      closeModal("taskModalBg");
+      await loadAllData();
+      openPropDetail(state.propertyId);
+      showToast_("Task deleted", "info");
+    }
+
+    /* ================= JOB MATERIALS ROLLUP ================= */
+    function openJobMaterialsModal() {
+      const pMats = appData.materials.filter(m => String(m.PropertyID) === state.propertyId);
+      const orderGroups = new Map();
+
+      pMats.forEach(m => {
+        if (String(m.SupplyMethod || "Order").toLowerCase() === "van stock") return;
+        const mid = String(m.MaterialID || "").trim();
+        const cat = appData.matCatalog.find(c => String(c.MaterialID) === mid);
+        const lbl = cat ? (cat.MaterialLabel || cat.MaterialName || mid) : mid;
+        const raw = Number(m.RawQty) || Number(m.OrderQty) || 0;
+        const cur = orderGroups.get(mid) || { lbl, raw: 0, uom: m.OrderUOM || cat?.OrderUOM || "NO" };
+        cur.raw += raw;
+        orderGroups.set(mid, cur);
+      });
+
+      document.getElementById("jobMatsRollupBox").innerHTML = orderGroups.size
+        ? `<div style="font-weight:700;margin-bottom:6px;">Property Order Rollup (CEILING)</div>` +
+          Array.from(orderGroups.values()).map(g => `<div>• <b>${Math.max(1, Math.ceil(g.raw))} ${g.uom}</b> — ${g.lbl}</div>`).join("")
+        : `<span class="muted">No materials marked for Order.</span>`;
+
+      document.getElementById("jobMatsLinesBox").innerHTML = pMats.length
+        ? pMats.map(m => {
+          const mid = String(m.MaterialID || "").trim();
+          const cat = appData.matCatalog.find(c => String(c.MaterialID) === mid);
+          const t = appData.tasks.find(x => String(x.TaskID) === String(m.TaskID));
+          const lbl = cat ? (cat.MaterialLabel || cat.MaterialName || mid) : mid;
+          const isOrder = String(m.SupplyMethod || "Order").toLowerCase() !== "van stock";
+          return `<div class="mat-row-edit">
+            <div><b>${lbl}</b> (${m.OrderQty || 1} ${m.OrderUOM || ""})<div class="muted">${t ? t.Location + " · " + t.Trade : ""}</div></div>
+            <button class="btn ${isOrder ? "btn-pri" : "btn-sec"}" style="padding:4px 9px;font-size:11px;" onclick="toggleMaterialSupply('${m.TaskMaterialID}')">
+              ${isOrder ? "Order" : "Van Stock"}
+            </button>
+          </div>`;
+        }).join("")
+        : `<span class="muted">No material lines logged for this job.</span>`;
+
+      document.getElementById("jobMatsModalBg").style.display = "flex";
+    }
+
+    async function toggleMaterialSupply(tmId) {
+      const m = appData.materials.find(x => String(x.TaskMaterialID) === String(tmId));
+      if (!m) return;
+      const next = String(m.SupplyMethod || "Order").toLowerCase() === "van stock" ? "Order" : "Van Stock";
+      m.SupplyMethod = next;
+      const row = [...m._raw];
+      setColVal(row, m._headers, "SupplyMethod", next);
+      await patchTableRow(FILES.main, "TaskMaterials", m._rowIndex, row);
+      openJobMaterialsModal();
+      openPropDetail(state.propertyId);
+    }
+
+    async function setAllMaterialsVanStock() {
+      const pMats = appData.materials.filter(m => String(m.PropertyID) === state.propertyId);
+      for (const m of pMats) {
+        if (String(m.SupplyMethod || "").toLowerCase() === "van stock") continue;
+        m.SupplyMethod = "Van Stock";
+        const row = [...m._raw];
+        setColVal(row, m._headers, "SupplyMethod", "Van Stock");
+        await patchTableRow(FILES.main, "TaskMaterials", m._rowIndex, row);
+      }
+      openJobMaterialsModal();
+      openPropDetail(state.propertyId);
+      showToast_("✓ All materials set to Van Stock", "ok");
+    }
+
+    function copyMaterialsOrder() {
+      const txt = document.getElementById("jobMatsRollupBox").innerText;
+      navigator.clipboard?.writeText(txt);
+      showToast_("✓ Order list copied", "ok");
+    }
+
+    /* ================= FULL INSPECTION WALKTHROUGH CHECKLIST ================= */
+    let activePreTaskId = "";
+
+    function matchesRoomCondition_(loc, p) {
+      if (!loc || loc === "All") return true;
+      const bedMatch = loc.match(/^Bedroom\s+(\d+)$/i);
+      if (bedMatch) return (Number(p.NumberOfBedrooms) || 0) >= Number(bedMatch[1]);
+      const bathMatch = loc.match(/^Bathroom\s+(\d+)$/i);
+      if (bathMatch) return (Number(p.NumberOfBathrooms) || 0) >= Number(bathMatch[1]);
+      const yes = v => /^(TRUE|YES|Y)$/i.test(String(v || "").trim());
+      if (loc === "Separate WC" || loc === "SeparateWC") return yes(p.SeparateWC);
+      if (loc === "Front Garden" || loc === "FrontGarden") return yes(p.FrontGarden);
+      if (loc === "Rear Garden" || loc === "RearGarden") return yes(p.RearGarden);
+      if (loc === "Shed") return yes(p.Shed);
+      if (loc === "Loft") return yes(p.Loft);
+      if (loc === "Garage") return yes(p.Garage);
+      if (loc === "OutBuildings") return yes(p.OutBuildings);
+      return true;
+    }
+
+    async function openChecklistView() {
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+      if (!p) return;
+
+      document.getElementById("propDetailView").style.display = "none";
+      document.getElementById("checklistView").style.display = "block";
+      document.getElementById("checklistRooms").innerHTML = "<p class='muted'>Loading checklist...</p>";
+
+      let preTask = appData.tasks.find(t => String(t.PropertyID) === state.propertyId && String(t.TaskID || "").startsWith("PRE-"));
+      let rows = preTask ? appData.responses.filter(r => String(r.TaskID) === String(preTask.TaskID)) : [];
+
+      // Seed rows from CheckList if not yet created for this property
+      if (!rows.length && appData.checklist.length && appData.responses.length) {
+        const batchId = preTask ? String(preTask.TaskID) : ("PRE-" + state.propertyId);
+        if (!preTask && appData.tasks.length) {
+          const tHdr = appData.tasks[0]._headers;
+          const tRow = new Array(tHdr.length).fill("");
+          setColVal(tRow, tHdr, "TaskID", batchId);
+          setColVal(tRow, tHdr, "PropertyID", state.propertyId);
+          setColVal(tRow, tHdr, "InspectionType", "Full Inspection");
+          await addTableRow(FILES.main, "Tasks", tRow);
+        }
+        const rHdr = appData.responses[0]._headers;
+        for (const c of appData.checklist) {
+          if (!c.ChecklistItemID) continue;
+          const rawLoc = String(c.Location || "").trim();
+          const baseSort = Number(c.SortOrder) || 0;
+          let targets = [{ loc: rawLoc, sort: baseSort }];
+          if (rawLoc === "Bathroom") targets = [1, 2, 3].map(n => ({ loc: "Bathroom " + n, sort: baseSort + (n - 1) * 100 }));
+          else if (rawLoc === "Bedroom") targets = [1, 2, 3, 4, 5, 6].map(n => ({ loc: "Bedroom " + n, sort: baseSort + (n - 1) * 100 }));
+
+          for (const t of targets) {
+            if (!matchesRoomCondition_(t.loc, p)) continue;
+            const rRow = new Array(rHdr.length).fill("");
+            setColVal(rRow, rHdr, "ResponseID", "R-" + Math.random().toString(16).slice(2, 10));
+            setColVal(rRow, rHdr, "TaskID", batchId);
+            setColVal(rRow, rHdr, "ChecklistItemID", c.ChecklistItemID);
+            setColVal(rRow, rHdr, "Location", t.loc);
+            setColVal(rRow, rHdr, "ChecklistItem", c.ChecklistItem || c["Checklist Item"] || c.ChecklistItemID);
+            setColVal(rRow, rHdr, "Trade", c.Trade || "");
+            setColVal(rRow, rHdr, "SortOrder", t.sort);
+            await addTableRow(FILES.main, "ChecklistResponses", rRow);
+          }
+        }
+        await loadAllData();
+        preTask = appData.tasks.find(t => String(t.PropertyID) === state.propertyId && String(t.TaskID || "").startsWith("PRE-"));
+      }
+
+      activePreTaskId = preTask ? String(preTask.TaskID) : "";
+      renderChecklistRooms();
+    }
+
+    function closeChecklistView() {
+      document.getElementById("checklistView").style.display = "none";
+      openPropDetail(state.propertyId);
+    }
+
+    function renderChecklistRooms() {
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+      if (!p || !activePreTaskId) return;
+      const hideDone = document.getElementById("hideDoneChk").checked;
+
+      const items = appData.responses
+        .filter(r => String(r.TaskID) === activePreTaskId && matchesRoomCondition_(String(r.Location || "").trim(), p))
+        .sort((a, b) => (Number(a.SortOrder) || 0) - (Number(b.SortOrder) || 0));
+
+      const answered = items.filter(r => String(r.Result || "").trim() !== "").length;
+      document.getElementById("chkProgressLbl").textContent = `Checklist (${answered}/${items.length})`;
+
+      const byRoom = new Map();
+      items.forEach(r => {
+        const loc = String(r.Location || "General").trim();
+        if (!byRoom.has(loc)) byRoom.set(loc, []);
+        byRoom.get(loc).push(r);
+      });
+
+      let html = "";
+      byRoom.forEach((list, loc) => {
+        const rDone = list.filter(x => String(x.Result || "").trim() !== "").length;
+        const visible = hideDone ? list.filter(x => !String(x.Result || "").trim() || String(x.Result) === "Fail") : list;
+        if (!visible.length) return;
+
+        html += `<div class="chk-room">
+          <div class="chk-room-hd"><span>${loc}</span><span>${rDone}/${list.length}</span></div>
+          ${visible.map(r => {
+            const res = String(r.Result || "").trim();
+            const label = r.ChecklistItem || r["Checklist Item"] || r.ChecklistItemID;
+            const rowCls = res === "Fail" ? "res-fail" : res === "Pass" ? "res-pass" : "";
+            return `<div class="chk-row ${rowCls}">
+              <div style="flex:1;min-width:180px;">
+                <div style="font-weight:600;font-size:13px;">${label}</div>
+                <div class="muted">${r.Trade || ""}</div>
+              </div>
+              <div class="chk-btns">
+                <button class="c-btn ${res === "Pass" ? "on-pass" : ""}" onclick="setChecklistResult('${r.ResponseID}','Pass')">Pass</button>
+                <button class="c-btn ${res === "Fail" ? "on-fail" : ""}" onclick="setChecklistResult('${r.ResponseID}','Fail')">Fail</button>
+                <button class="c-btn ${res === "Not Accessible" ? "on-na" : ""}" onclick="setChecklistResult('${r.ResponseID}','Not Accessible')">No Access</button>
+                <button class="c-btn ${res === "N/A" ? "on-na" : ""}" onclick="setChecklistResult('${r.ResponseID}','N/A')">N/A</button>
+                ${res ? `<button class="c-btn" onclick="setChecklistResult('${r.ResponseID}','')">Clear</button>` : ""}
+              </div>
+            </div>`;
+          }).join("")}
+        </div>`;
+      });
+
+      document.getElementById("checklistRooms").innerHTML = html || "<p class='muted'>All items completed!</p>";
+    }
+
+    async function setChecklistResult(respId, result) {
+      const r = appData.responses.find(x => String(x.ResponseID) === String(respId));
+      if (!r) return;
+      r.Result = result;
+      renderChecklistRooms();
+
+      const row = [...r._raw];
+      setColVal(row, r._headers, "Result", result);
+      await patchTableRow(FILES.main, "ChecklistResponses", r._rowIndex, row);
+
+      if (result === "Fail") {
+        openTaskModal(null);
+        document.getElementById("tLoc").value = String(r.Location || "").trim();
+        document.getElementById("tTrade").value = String(r.Trade || "").trim();
+        renderSorSearchResults();
+      }
+    }
+
+    /* ================= OPEN / CLOSE WORK PROGRAM ================= */
+    function openWorkProgram() {
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+      if (!p) return;
+
+      state.inspectionRef = String(p.InspectionRef || p.AID || p.PropertyID || "");
+      const srRaw = p.AvoidSchoolRun;
+      state.avoidSchoolRun = srRaw === true || /^(TRUE|YES|Y)$/i.test(String(srRaw || "").trim());
+      state.programStatus = String(p.ProgramStatus || "").trim();
+      try {
+        state.contractors = p.ContractorsJSON ? JSON.parse(p.ContractorsJSON) : [];
+        if (!Array.isArray(state.contractors)) state.contractors = [];
+      } catch (e) { state.contractors = []; }
+
+      const pTasks = appData.tasks.filter(t => {
+        const tid = String(t.TaskID || "").trim();
+        const pid = String(t.PropertyID || "").trim();
+        const st = String(t.TaskAutoStatus || "").trim().toLowerCase();
+        const draft = t.IsDraft === true || String(t.IsDraft || "").toUpperCase() === "TRUE";
+        return tid && pid === state.propertyId && !tid.startsWith("PRE-") && !draft && st !== "skip" && st !== "entered";
+      });
+
+      state.tasks = pTasks.map(t => ({
+        _row: t,
+        taskId: String(t.TaskID),
+        parentId: String(t.ParentTaskID || "").trim(),
+        sorKey: String(t.SORKey || "").trim(),
+        printed: String(t.PrintedSORs || t.SORKey || "").trim(),
+        trade: String(t.Trade || "General").trim(),
+        loc: String(t.Location || "General").trim(),
+        desc: String(t.TaskDescription || "").trim(),
+        qty: Number(t.Qty) || 1,
+        uom: String(t.UOM || "").trim(),
+        mins: Number(t.TotalTimeMins) || 60,
+        day: Number(t.WorkDay) || 0,
+        sub: String(t.TradeSubOrder || "").trim(),
+        group: Number(t.SORGroup) || 0,
+        batch: Number(t.JobBatch) || 0,
+        batchGroup: Number(t.JobGroupNum) || 0,
+        stage: String(t.WorkStage || "").trim(),
+        dry: Number(t.DryDelayDays) || 0,
+        bookedDate: excelSerialToIso(t.BookedDate),
+        bookedTime: excelTimeToStr(t.BookedTime),
+        asbestos: String(t.AsbestosStatus || "").trim(),
+        hhsrs: String(t.HHSRSCategory || t.HHSRSRisk || "").trim()
+      }));
+
+      const taskLookup = new Map(state.tasks.map(t => [t.taskId, t]));
+      const matLabelMap = new Map(appData.matCatalog.map(m => [String(m.MaterialID || "").trim(), String(m.MaterialName || m.Description || m.MaterialID || "").trim()]));
+
+      state.deliveries = appData.materials.filter(m => {
+        const pid = String(m.PropertyID || "").trim();
+        const sup = String(m.SupplyMethod || "").trim().toLowerCase();
+        return pid === state.propertyId && sup === "delivery";
+      }).map(m => {
+        const t = taskLookup.get(String(m.TaskID || "").trim());
+        const mid = String(m.MaterialID || "").trim();
+        const rawSplit = m.SplitBySOR;
+        return {
+          _row: m,
+          tmId: String(m.TaskMaterialID || "").trim(),
+          taskId: String(m.TaskID || "").trim(),
+          trade: t ? t.trade : "General",
+          sorKey: t ? (t.printed || t.sorKey) : "",
+          materialName: matLabelMap.get(mid) || mid || "Material",
+          orderQty: Number(m.OrderQty) || 0,
+          orderUom: String(m.OrderUOM || m.UOM || "").trim(),
+          day: Number(m.DeliveryDay) || 0,
+          hour: Number(m.DeliveryHour) || 0,
+          splitBySor: rawSplit === true || /^(TRUE|YES|Y)$/i.test(String(rawSplit || "").trim())
+        };
+      });
+
+      const bookedDates = state.tasks.map(t => t.bookedDate).filter(Boolean).sort();
+      state.startDate = bookedDates[0] || "";
+      state.pendingStartDate = state.startDate;
+      state.startConfirmed = !!state.startDate;
+
+      const maxD = Math.max(1, ...state.tasks.map(t => t.day || 0), ...state.deliveries.map(d => d.day || 0), ...state.contractors.map(c => (Number(c.day) || 0) + Math.max(0, Math.ceil((Number(c.mins) || 480) / 480) - 1)));
+      state.visibleDays = Math.min(21, maxD);
+      state.dirty = false;
+      state.selectedItem = null;
+      state.selectedTaskId = null;
+      state.filterVal = null;
+
+      document.getElementById("propRef").textContent = state.inspectionRef;
+      document.getElementById("srBadge").style.display = state.avoidSchoolRun ? "inline-block" : "none";
+      const sInp = document.getElementById("startDateInp");
+      const sBtn = document.getElementById("applyStartBtn");
+      sInp.value = state.startDate;
+      sBtn.disabled = !state.startDate;
+      sBtn.textContent = state.startConfirmed ? "✓ Applied" : "Apply";
+      sBtn.classList.toggle("confirmed", state.startConfirmed);
+
+      document.getElementById("homeScreen").style.display = "none";
+      document.getElementById("scheduleScreen").style.display = "block";
+      document.getElementById("statusText").textContent = "Ready";
+
+      initHeaders();
+      updateStatusBadges_();
+      renderAll();
+    }
+
+    function closeWorkProgram() {
+      document.getElementById("scheduleScreen").style.display = "none";
+      document.getElementById("homeScreen").style.display = "block";
+      openPropDetail(state.propertyId);
+    }
+
+    /* ================= COLORS & HELPERS ================= */
+    const PALETTE = ["#2563eb","#0891b2","#7c3aed","#db2777","#d97706","#059669","#4f46e5","#dc2626","#0d9488","#9333ea","#ea580c","#0284c7"];
+    const TRADE_COLORS = {
+      "Joiner":"#2563eb","Plumber":"#0891b2","Plasterer":"#7c3aed","Painter":"#db2777",
+      "Electrician":"#d97706","Bricklayer":"#dc2626","Damp Proof":"#059669","Roofer":"#4f46e5","Drains":"#475569"
+    };
+    function hashColor(str) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+      return PALETTE[h % PALETTE.length];
+    }
+    function tradeColor(tr) { return TRADE_COLORS[tr] || hashColor(String(tr || "General")); }
+    function roomColor(rm) { return hashColor("R:" + String(rm || "General")); }
+    function batchColor(b) { return b ? PALETTE[(Number(b) - 1) % PALETTE.length] : "#6b7280"; }
+
+    function parseStartHour(sub) {
+      const n = Number(sub);
+      if (!n) return state.avoidSchoolRun ? 9.5 : 7.75;
+      if (n >= 1 && n <= 4) return n + 12;
+      return n;
+    }
+
+    function decToTime(dec) {
+      const hr = Math.floor(dec);
+      const min = Math.round((dec - hr) * 60);
+      return `${String(hr).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+    }
+
+    function hourToPct(hr) {
+      return ((hr - 7.75) / 9.25) * 100;
+    }
+
+    function showToast_(msg, cls = "info") {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = `toast show ${cls}`;
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove("show"), 3500);
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).style.display = "none";
+    }
+
+    function toggleFullscreen() {
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      else if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    }
+
+    function toggleTopPanel() {
+      state.topPanelOpen = !state.topPanelOpen;
+      document.getElementById("topPanelBody").style.display = state.topPanelOpen ? "flex" : "none";
+      document.getElementById("topPanelToggle").textContent = state.topPanelOpen ? "Hide ▼" : "SOR Sorter & Bookings ▶";
+    }
+
+    function toggleTray() {
+      state.trayOpen = !state.trayOpen;
+      document.getElementById("trayItems").style.display = state.trayOpen ? "flex" : "none";
+      document.getElementById("trayArrow").textContent = state.trayOpen ? "▼" : "▶";
+    }
+
+    /* ================= RESIZER BAR ================= */
+    (function initResizer() {
+      const resizer = document.getElementById("panelResizer");
+      const body = document.getElementById("topPanelBody");
+      let startY = 0, startH = 280, dragging = false;
+      const onMove = e => {
+        if (!dragging) return;
+        const y = e.touches ? e.touches[0].clientY : e.clientY;
+        const next = Math.max(120, Math.min(620, startH + (y - startY)));
+        body.style.height = next + "px";
+      };
+      const onUp = () => {
+        dragging = false;
+        resizer.classList.remove("active");
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        window.removeEventListener("touchmove", onMove);
+        window.removeEventListener("touchend", onUp);
+      };
+      const onDown = e => {
+        dragging = true;
+        resizer.classList.add("active");
+        startY = e.touches ? e.touches[0].clientY : e.clientY;
+        startH = body.offsetHeight;
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+        window.addEventListener("touchmove", onMove, { passive: true });
+        window.addEventListener("touchend", onUp);
+      };
+      resizer.addEventListener("mousedown", onDown);
+      resizer.addEventListener("touchstart", onDown, { passive: true });
+    })();
+
+    /* ================= DATE & WORKING RULES ================= */
+    function isSchoolHoliday_(iso) {
+      if (!iso) return false;
+      return NEWCASTLE_SCHOOL_HOLIDAYS.some(([s, e]) => iso >= s && iso <= e);
+    }
+
+    function getDayRules_(dayNum) {
+      if (!state.startDate) {
+        const isFri = (dayNum % 5 === 0);
+        const start = state.avoidSchoolRun ? 9.5 : 7.75;
+        const end = isFri ? 12.75 : (state.avoidSchoolRun ? 14.5 : 16.25);
+        const capMins = Math.round((end - start) * 60);
+        return { iso: "", dateLabel: "", isFriday: isFri, isSchoolHol: false, start, end, capMins, tag: isFri ? "Fri 12:45" : "" };
+      }
+      const dt = new Date(state.startDate + "T00:00:00");
+      if (isNaN(dt)) return { iso: "", dateLabel: "", isFriday: false, isSchoolHol: false, start: 7.75, end: 16.25, capMins: 480, tag: "" };
+      const isSkip = d => {
+        const iso = d.toISOString().slice(0, 10);
+        return d.getDay() === 0 || d.getDay() === 6 || UK_BANK_HOLIDAYS.includes(iso);
+      };
+      while (isSkip(dt)) dt.setDate(dt.getDate() + 1);
+      let count = 1;
+      while (count < dayNum) {
+        dt.setDate(dt.getDate() + 1);
+        if (!isSkip(dt)) count++;
+      }
+      const iso = dt.toISOString().slice(0, 10);
+      const isFri = dt.getDay() === 5;
+      const isHol = isSchoolHoliday_(iso);
+      const srActive = state.avoidSchoolRun && !isHol;
+      const start = srActive ? 9.5 : 7.75;
+      const end = isFri ? 12.75 : (srActive ? 14.5 : 16.25);
+      const capMins = Math.round((end - start) * 60);
+      const dateLabel = dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+      const tag = (state.avoidSchoolRun && isHol) ? "School Holiday" : isFri ? "Fri 12:45" : "";
+      return { iso, dateLabel, isFriday: isFri, isSchoolHol: isHol, start, end, capMins, tag };
+    }
+
+    function onStartDatePick(val) {
+      state.pendingStartDate = val || "";
+      state.startConfirmed = false;
+      const btn = document.getElementById("applyStartBtn");
+      btn.disabled = !state.pendingStartDate;
+      btn.textContent = "Apply";
+      btn.classList.remove("confirmed");
+    }
+
+    function applyStartDate() {
+      if (!state.pendingStartDate) return;
+      state.startDate = state.pendingStartDate;
+      state.startConfirmed = true;
+      const btn = document.getElementById("applyStartBtn");
+      btn.textContent = "✓ Applied";
+      btn.classList.add("confirmed");
+      renderAll();
+    }
+
+    /* ================= GRID HEADERS & SELECTS ================= */
+    function initHeaders() {
+      const hh = document.getElementById("hoursHeader");
+      const labels = ["07:45","08:00","09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00"];
+      hh.innerHTML = labels.map(l => `<div class="hour-lbl">${l}</div>`).join("");
+
+      const timeOpts = [];
+      for (let h = 7.75; h <= 16.5; h += (h === 7.75 ? 0.25 : 0.5)) {
+        timeOpts.push(`<option value="${h}">${decToTime(h)}</option>`);
+      }
+      ["mHour", "dHour", "cHour"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = timeOpts.join("");
+      });
+    }
+
+    function populateDaySelects() {
+      const opts = [];
+      for (let d = 1; d <= Math.max(21, state.visibleDays); d++) {
+        const r = getDayRules_(d);
+        opts.push(`<option value="${d}">Day ${d}${r.dateLabel ? " — " + r.dateLabel : ""}</option>`);
+      }
+      ["mDay", "dDay", "cDay"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = opts.join("");
+      });
+    }
+
+    /* ================= BUILD BARS & DRYING INFO ================= */
+    function buildBars() {
+      const map = new Map();
+      state.tasks.forEach(t => {
+        const isUnsched = !t.day || t.day <= 0;
+        const key = (t.group > 0) ? `G:${t.trade}||${t.group}||${t.day || 0}` : `T:${t.taskId}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key, kind: "task", trade: t.trade, room: t.loc || "General",
+            group: t.group, day: t.day || 0, startHour: parseStartHour(t.sub),
+            batch: t.batch, batchGroup: t.batchGroup,
+            bookedDate: t.bookedDate || "", bookedTime: t.bookedTime || "",
+            asbestos: false, hhsrs: [], mins: 0, tasks: [], unscheduled: isUnsched
+          });
+        }
+        const b = map.get(key);
+        if (!b.bookedDate && t.bookedDate) b.bookedDate = t.bookedDate;
+        if (!b.bookedTime && t.bookedTime) b.bookedTime = t.bookedTime;
+        if (t.asbestos && t.asbestos.toLowerCase() !== "cleared" && t.asbestos.toLowerCase() !== "none") b.asbestos = true;
+        if (t.hhsrs && !b.hhsrs.includes(t.hhsrs)) b.hhsrs.push(t.hhsrs);
+        b.mins += (Number(t.mins) || 60);
+        b.tasks.push(t);
+      });
+      return Array.from(map.values());
+    }
+
+    function buildDeliveryBars() {
+      const map = new Map();
+      state.deliveries.forEach(d => {
+        const isUnsched = !d.day || d.day <= 0;
+        const key = d.splitBySor ? `DEL:SOR:${d.tmId}` : `DEL:TR:${d.trade}||${d.day || 0}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key, kind: "delivery", trade: d.trade, sorKey: d.sorKey,
+            splitBySor: d.splitBySor, day: d.day || 0,
+            startHour: d.hour || (state.avoidSchoolRun ? 9.5 : 8),
+            mins: 60, items: [], unscheduled: isUnsched
+          });
+        }
+        map.get(key).items.push(d);
+      });
+      return Array.from(map.values());
+    }
+
+    function buildContractorBars() {
+      const out = [];
+      state.contractors.forEach(c => {
+        const totalMins = Number(c.mins) || 480;
+        const startDay = Math.max(1, Number(c.day) || 1);
+        const startHour = Number(c.hour) || 7.75;
+        const numDays = Math.max(1, Math.ceil(totalMins / 480));
+        for (let i = 0; i < numDays; i++) {
+          const day = startDay + i;
+          const dayMins = numDays === 1 ? totalMins : 480;
+          out.push({
+            id: `CON:${c.id}:${i}`, kind: "contractor", con: c, day,
+            startHour: i === 0 ? startHour : 7.75, mins: dayMins,
+            partLabel: numDays > 1 ? ` (Day ${i + 1}/${numDays})` : ""
+          });
+        }
+      });
+      return out;
+    }
+
+    function computeDryInfo_(taskBars) {
+      const dryByDay = new Map();
+      const warnings = new Map();
+      const scheduled = taskBars.filter(b => !b.unscheduled && b.day > 0);
+      const wetEvents = [];
+
+      scheduled.forEach(b => {
+        b.tasks.forEach(t => {
+          if (t.dry > 0) {
+            wetEvents.push({ barId: b.id, room: t.loc || "General", trade: t.trade, endDay: b.day, dry: t.dry, taskId: t.taskId });
+            for (let k = 1; k <= t.dry; k++) {
+              const d = b.day + k;
+              if (!dryByDay.has(d)) dryByDay.set(d, []);
+              const lbl = `${t.loc} (${t.trade} — Day ${k}/${t.dry})`;
+              if (!dryByDay.get(d).includes(lbl)) dryByDay.get(d).push(lbl);
+            }
+          }
+        });
+      });
+
+      scheduled.forEach(b => {
+        b.tasks.forEach(t => {
+          wetEvents.forEach(w => {
+            if (w.barId === b.id) return;
+            if (w.room.toLowerCase() === (t.loc || "General").toLowerCase() && b.day > w.endDay) {
+              const gap = b.day - w.endDay - 1;
+              if (gap < w.dry) warnings.set(b.id, `⚠️ Dry gap ${gap}d < ${w.dry}d`);
+            }
+          });
+        });
+      });
+      return { dryByDay, warnings };
+    }
+
+    function barColor(b) {
+      if (state.colorBy === "batch") return batchColor(b.batch);
+      if (state.colorBy !== "room") return tradeColor(b.trade);
+      const total = b.tasks.reduce((s, t) => s + (Number(t.mins) || 60), 0) || 1;
+      let acc = 0;
+      const stops = b.tasks.map(t => {
+        const rm = t.loc || "General";
+        const col = (state.filterVal && rm !== state.filterVal) ? "#9ca3af" : roomColor(rm);
+        const start = (acc / total) * 100;
+        acc += (Number(t.mins) || 60);
+        const end = (acc / total) * 100;
+        return `${col} ${start.toFixed(1)}% ${end.toFixed(1)}%`;
+      });
+      return stops.length > 1 ? `linear-gradient(to right, ${stops.join(", ")})` : roomColor(b.room);
+    }
+
+    function toggleColorMode() {
+      const modes = ["trade", "room", "batch"];
+      state.colorBy = modes[(modes.indexOf(state.colorBy) + 1) % modes.length];
+      state.filterVal = null;
+      document.getElementById("colorBtn").textContent = "Colour: " + state.colorBy[0].toUpperCase() + state.colorBy.slice(1);
+      renderAll();
+    }
+
+    function toggleFilter(val) {
+      state.filterVal = (state.filterVal === val) ? null : val;
+      renderAll();
+    }
+
+    function updateStatusBadges_() {
+      const pb = document.getElementById("progBadge");
+      pb.className = "pill prog-pill" + (state.programStatus === "Confirmed" ? " confirmed" : state.programStatus === "Overridden" ? " overridden" : "");
+      pb.textContent = state.programStatus === "Confirmed" ? "✓ Confirmed" : state.programStatus === "Overridden" ? "⚠ Overridden" : "Unconfirmed";
+
+      const bars = buildBars();
+      const bookedCount = bars.filter(b => !!b.bookedDate).length;
+      document.getElementById("bookedCounter").textContent = `Booked: ${bookedCount}/${bars.length}`;
+      document.getElementById("saveBtn").disabled = !state.dirty;
+    }
+
+    /* ================= RENDER ALL ================= */
+    function renderAll() {
+      populateDaySelects();
+      updateStatusBadges_();
+
+      const taskBars = buildBars();
+      const delBars = buildDeliveryBars();
+      const conBars = buildContractorBars();
+      const dryInfo = computeDryInfo_(taskBars);
+
+      // Legend Filter Pills (Right end of prog-tools)
+      const legVals = new Map();
+      taskBars.forEach(b => {
+        if (state.colorBy === "room") {
+          b.tasks.forEach(t => {
+            const rm = t.loc || "General";
+            if (!legVals.has(rm)) legVals.set(rm, roomColor(rm));
+          });
+        } else {
+          const key = state.colorBy === "batch" ? (b.batch ? "Batch " + b.batch : "Unbatched") : b.trade;
+          const col = state.colorBy === "batch" ? batchColor(b.batch) : tradeColor(b.trade);
+          if (!legVals.has(key)) legVals.set(key, col);
+        }
+      });
+      const legEl = document.getElementById("legend");
+      legEl.innerHTML = Array.from(legVals.entries()).map(([k, col]) => {
+        const active = state.filterVal === k ? "active" : "";
+        const dim = state.filterVal && state.filterVal !== k ? "dim" : "";
+        return `<span class="leg-item ${active} ${dim}" onclick="toggleFilter('${k.replace(/'/g, "\\'")}')">
+          <span class="leg-dot" style="background:${col}"></span>${k}
+        </span>`;
+      }).join("");
+
+      // Bookings Box (Top Panel Right)
+      const bookedBars = taskBars.filter(b => !b.unscheduled).sort((a, b) => (a.day - b.day) || (a.startHour - b.startHour));
+      const bkBox = document.getElementById("bookingsBox");
+      if (bookedBars.length) {
+        bkBox.style.display = "block";
+        bkBox.innerHTML = `<table>
+          <thead><tr><th>Day</th><th>Date</th><th>Time</th><th>Trade</th><th>Room</th><th>Description</th></tr></thead>
+          <tbody>${bookedBars.map(b => {
+            const r = getDayRules_(b.day);
+            const dtStr = b.bookedDate ? b.bookedDate.split("-").reverse().join("/") : (r.dateLabel || "—");
+            const tmStr = b.bookedTime || decToTime(b.startHour);
+            const desc = b.tasks.map(t => t.desc).join("; ");
+            return `<tr>
+              <td><b>D${b.day}</b></td>
+              <td>${dtStr}</td>
+              <td>${tmStr}</td>
+              <td>${b.trade}</td>
+              <td>${b.room}</td>
+              <td class="bk-desc">${desc}</td>
+            </tr>`;
+          }).join("")}</tbody>
+        </table>`;
+      } else {
+        bkBox.style.display = "none";
+      }
+
+      // Unscheduled Tray
+      const unschedTasks = taskBars.filter(b => b.unscheduled);
+      const unschedDels = delBars.filter(d => d.unscheduled);
+      document.getElementById("trayTitle").textContent = `Unscheduled Tray (${unschedTasks.length + unschedDels.length})`;
+      const trayEl = document.getElementById("trayItems");
+      trayEl.innerHTML =
+        unschedTasks.map(b => {
+          const hrs = (b.mins / 60).toFixed(1);
+          const matches = !state.filterVal || (state.colorBy === "room"
+            ? b.tasks.some(t => (t.loc || "General") === state.filterVal)
+            : (state.colorBy === "batch" ? (b.batch ? "Batch " + b.batch : "Unbatched") : b.trade) === state.filterVal);
+          const dim = matches ? "" : "dim";
+          const sel = state.selectedItem && state.selectedItem.id === b.id ? "selected" : "";
+          const grpTxt = b.group > 0 ? `G${b.group} · ` : "";
+          const subTxt = b.tasks.map(t => `${t.loc}: ${t.desc}`).join(" | ");
+          return `<div class="chip ${dim} ${sel}" style="background:${barColor(b)}"
+            draggable="true" ondragstart="onDragStartItem(event,'task','${b.id}')" ondragend="onDragEndItem()"
+            onclick="openEditModal('${b.id}')">
+            <div style="font-weight:700;">${grpTxt}${b.trade} (${hrs}h)</div>
+            <div style="font-size:10px;opacity:.92;">${subTxt}</div>
+          </div>`;
+        }).join("") +
+        unschedDels.map(d => {
+          const sel = state.selectedItem && state.selectedItem.id === d.id ? "selected" : "";
+          const title = d.splitBySor ? `🚚 ${d.trade} (${d.sorKey})` : `🚚 ${d.trade} Materials`;
+          const sub = d.items.map(x => `${x.orderQty} ${x.orderUom} ${x.materialName}`).join(" • ");
+          return `<div class="chip del-bar ${sel}"
+            draggable="true" ondragstart="onDragStartItem(event,'delivery','${d.id}')" ondragend="onDragEndItem()"
+            onclick="openDelModal('${d.id}')">
+            <div style="font-weight:700;">${title}</div>
+            <div style="font-size:10px;">${sub}</div>
+          </div>`;
+        }).join("");
+
+      // Timeline Grid Rows
+      const cont = document.getElementById("daysContainer");
+      cont.innerHTML = "";
+      const addBtn = document.getElementById("addDayBtn");
+      if (addBtn) {
+        addBtn.disabled = state.visibleDays >= 21;
+        addBtn.textContent = state.visibleDays >= 21 ? "Max 21 Days Reached" : `+ Add Day (Day ${state.visibleDays + 1} of 21)`;
+      }
+
+      const slots = [7.75, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5];
+
+      for (let d = 1; d <= state.visibleDays; d++) {
+        const rules = getDayRules_(d);
+        const dayTasks = taskBars.filter(b => !b.unscheduled && b.day === d);
+        const dayDels = delBars.filter(b => !b.unscheduled && b.day === d);
+        const dayCons = conBars.filter(b => b.day === d);
+        const hasNoOtherTrades = dayCons.some(c => c.con.noOtherTrades);
+
+        const cellsHtml = slots.map(h => {
+          const isHr = Number.isInteger(h);
+          return `<div class="cell ${isHr ? "hr-border" : ""}"
+            ondragover="onCellDragOver(event,${d},${h})"
+            ondragleave="this.classList.remove('drag-over')"
+            ondrop="onCellDrop(event,${d},${h})"
+            onclick="onCellClick(${d},${h})"></div>`;
+        }).join("");
+
+        let shadeHtml = "";
+        if (rules.start > 7.75) {
+          shadeHtml += `<div class="shade" style="left:0;width:${hourToPct(rules.start)}%;"></div>`;
+        }
+        if (rules.end < 17) {
+          const left = hourToPct(rules.end);
+          shadeHtml += `<div class="shade" style="left:${left}%;width:${100 - left}%;"></div>`;
+        }
+
+        const dryList = dryInfo.dryByDay.get(d) || [];
+        const dryBlockHtml = dryList.length ? `<div class="dry-block">⏳ Drying: ${dryList.join(" · ")}</div>` : "";
+
+        const allDayBars = [
+          ...dayCons.map(c => ({ ...c, sortH: c.startHour })),
+          ...dayDels.map(dl => ({ ...dl, sortH: dl.startHour })),
+          ...dayTasks.map(tb => ({ ...tb, sortH: tb.startHour }))
+        ].sort((a, b) => a.sortH - b.sortH);
+
+        const lanesHtml = allDayBars.map(it => {
+          const leftPct = Math.max(0, Math.min(96, hourToPct(it.startHour)));
+          const widthPct = Math.max(5.5, Math.min(100 - leftPct, (it.mins / 555) * 100));
+
+          if (it.kind === "contractor") {
+            const c = it.con;
+            const overCap = (it.startHour + it.mins / 60) > (rules.end + 0.05) || it.startHour < (rules.start - 0.05);
+            const flag = c.noOtherTrades ? "⛔ " : "🚧 ";
+            return `<div class="lane"><div class="bar con-bar ${overCap ? "over8" : ""}" style="left:${leftPct}%;width:${widthPct}%;"
+              onclick="event.stopPropagation();openContractorModal('${c.id}')">
+              <div class="bar-title">${flag}${c.type}${it.partLabel}</div>
+              <div class="bar-sub">${c.label || (c.noOtherTrades ? "No other trades permitted" : "External contractor")}</div>
+            </div></div>`;
+          }
+
+          if (it.kind === "delivery") {
+            const overCap = (it.startHour + it.mins / 60) > (rules.end + 0.05) || it.startHour < (rules.start - 0.05);
+            const sel = state.selectedItem && state.selectedItem.id === it.id ? "selected" : "";
+            const title = it.splitBySor ? `🚚 ${it.trade} (${it.sorKey})` : `🚚 ${it.trade} Materials`;
+            const sub = it.items.map(x => `${x.orderQty} ${x.orderUom} ${x.materialName}`).join(" • ");
+            return `<div class="lane"><div class="bar del-bar ${overCap ? "over8" : ""} ${sel}" style="left:${leftPct}%;width:${widthPct}%;"
+              draggable="true" ondragstart="onDragStartItem(event,'delivery','${it.id}')" ondragend="onDragEndItem()"
+              onclick="event.stopPropagation();openDelModal('${it.id}')">
+              <div class="bar-title">${title}</div>
+              <div class="bar-sub">${sub}</div>
+            </div></div>`;
+          }
+
+          // Task bar
+          const hrs = (it.mins / 60).toFixed(1);
+          const overCap = it.mins > rules.capMins || (it.startHour + it.mins / 60) > (rules.end + 0.05) || it.startHour < (rules.start - 0.05) || hasNoOtherTrades;
+          const matches = !state.filterVal || (state.colorBy === "room"
+            ? it.tasks.some(t => (t.loc || "General") === state.filterVal)
+            : (state.colorBy === "batch" ? (it.batch ? "Batch " + it.batch : "Unbatched") : it.trade) === state.filterVal);
+          const dim = matches ? "" : "dim";
+          const sel = state.selectedItem && state.selectedItem.id === it.id ? "selected" : "";
+          const flagHtml = (it.asbestos || it.hhsrs.length) ? `<span class="badge-flag">!</span>` : "";
+          const batchTxt = it.batch ? `J${it.batch}` : "";
+          const grpTxt = it.group > 0 ? `G${it.group}` : "";
+          const bookedHtml = it.bookedDate ? `<span class="badge-ok">✓</span>` : "";
+          const dryWarn = dryInfo.warnings.get(it.id);
+          const dryHtml = dryWarn ? `<span class="badge-dry">${dryWarn}</span>` : "";
+          const title = `${flagHtml}${batchTxt ? batchTxt + "·" : ""}${grpTxt} ${it.trade} (${hrs}h)${bookedHtml}${dryHtml}`;
+          const sub = it.tasks.map(t => `${t.loc}: ${t.desc}`).join(" | ");
+
+          return `<div class="lane"><div class="bar ${overCap ? "over8" : ""} ${dim} ${sel}" style="left:${leftPct}%;width:${widthPct}%;background:${barColor(it)};"
+            draggable="true" ondragstart="onDragStartItem(event,'task','${it.id}')" ondragend="onDragEndItem()"
+            onmouseenter="showTip(event,'${it.id}')" onmousemove="moveTip(event)" onmouseleave="hideTip()"
+            onclick="event.stopPropagation();openEditModal('${it.id}')">
+            <div class="bar-title">${title}</div>
+            <div class="bar-sub">${sub}</div>
+          </div></div>`;
+        }).join("");
+
+        const tagHtml = rules.tag ? `<span class="day-tag ${rules.isSchoolHol ? "tag-hol" : "tag-fri"}">${rules.tag}</span>` : "";
+        const conTagHtml = hasNoOtherTrades ? `<span class="day-tag tag-con">⛔ Contractor</span>` : "";
+
+        cont.innerHTML += `
+          <div class="day-row">
+            <div class="day-col">
+              <span>Day ${d}</span>
+              ${rules.dateLabel ? `<span class="day-sub">${rules.dateLabel}</span>` : ""}
+              ${tagHtml}${conTagHtml}
+              <div class="day-btns">
+                <button class="push-btn" onclick="pushDaysFrom(${d})" title="Push Day ${d}+ down by 1 day">+1d</button>
+                <button class="del-btn" onclick="removeDay(${d})" title="Remove Day ${d}">−</button>
+              </div>
+            </div>
+            <div class="timeline">
+              <div class="cells">${cellsHtml}</div>
+              ${shadeHtml}
+              ${dryBlockHtml}
+              <div class="bars-layer">${lanesHtml}</div>
+            </div>
+          </div>`;
+      }
+
+      renderSorter();
+    }
+
+    /* ================= SOR SORTER (TOP PANEL LEFT) ================= */
+    function renderSorter() {
+      const wrap = document.getElementById("sorterView");
+      const maxCap = state.avoidSchoolRun ? 300 : 480;
+      const usedGroups = new Set([0, ...state.extraGroups]);
+      state.tasks.forEach(t => { if (t.group > 0) usedGroups.add(t.group); });
+      const groupList = Array.from(usedGroups).sort((a, b) => a - b);
+      const nextGrp = [1,2,3,4,5,6,7,8,9,10].find(g => !usedGroups.has(g));
+
+      // Live 10-SOR Job Batch preview
+      const previewBatches = computeBatchesPreview_();
+      const batchStrip = previewBatches.map(b =>
+        `<span class="pill" style="background:#18181b;color:#fff;font-size:10px;">J${b.batch}: ${b.count}/10 SORs</span>`
+      ).join(" ");
+
+      let html = `<div class="sorter-tools">
+        ${nextGrp ? `<button class="btn btn-pri" onclick="addSorterBucket(${nextGrp})">+ Group ${nextGrp}</button>` : ""}
+        <button class="btn btn-sec" onclick="autoGroupLocal()">Auto-Group</button>
+        <button class="btn btn-sec" onclick="ungroupAllLocal()">Ungroup All</button>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-left:auto;">${batchStrip}</div>
+      </div><div class="sorter-grid">`;
+
+      groupList.forEach(gNum => {
+        const list = state.tasks.filter(t => (Number(t.group) || 0) === gNum);
+        const mins = list.reduce((s, t) => s + (Number(t.mins) || 60), 0);
+        const pct = Math.min(100, Math.round((mins / maxCap) * 100));
+        const over = gNum > 0 && mins > maxCap;
+        const bTrade = gNum > 0 && list.length ? list[0].trade : "";
+        const tradeBadge = bTrade ? `<span style="background:${tradeColor(bTrade)};color:#fff;padding:1px 6px;border-radius:4px;font-size:10px;">${bTrade}</span>` : "";
+        const clrBtn = gNum > 0 && list.length ? `<button class="push-btn" onclick="event.stopPropagation();clearGroupBucket(${gNum})">Clear</button>` : "";
+
+        html += `<div class="s-bucket ${over ? "over-cap" : ""}"
+          ondragover="event.preventDefault();this.classList.add('drag-over')"
+          ondragleave="this.classList.remove('drag-over')"
+          ondrop="onSorterDrop(event,${gNum})"
+          onclick="if(state.selectedTaskId)moveTaskToGroup(state.selectedTaskId,${gNum})">
+          <div class="s-bhead">
+            <div>${gNum === 0 ? "Ungrouped" : "Group " + gNum} ${tradeBadge}</div>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <span style="font-size:11px;color:${over ? "#dc2626" : "#4b5563"};">${(mins / 60).toFixed(1)}h · ${list.length}</span>
+              ${clrBtn}
+            </div>
+          </div>
+          ${gNum > 0 ? `<div class="s-meter"><div class="s-meter-fill ${over ? "red" : ""}" style="width:${pct}%"></div></div>` : ""}
+          ${list.map(t => {
+            const sel = state.selectedTaskId === t.taskId ? "selected" : "";
+            return `<div class="s-card ${sel}" style="border-left-color:${tradeColor(t.trade)}"
+              draggable="true" ondragstart="event.stopPropagation();state.dragTaskId='${t.taskId}'"
+              onclick="event.stopPropagation();state.selectedTaskId=(state.selectedTaskId==='${t.taskId}'?null:'${t.taskId}');renderSorter();">
+              <div style="display:flex;justify-content:space-between;font-weight:700;">
+                <span>${t.trade} • ${t.loc}</span>
+                <span>${(t.mins / 60).toFixed(1)}h</span>
+              </div>
+              <div style="color:#374151;margin-top:2px;">${t.desc}</div>
+              <div class="muted" style="font-size:10px;margin-top:2px;">${t.printed || t.sorKey} ${t.stage ? "· " + t.stage : ""}</div>
+            </div>`;
+          }).join("")}
+        </div>`;
+      });
+
+      html += `</div>`;
+      wrap.innerHTML = html;
+    }
+
+    function addSorterBucket(gNum) {
+      if (!state.extraGroups.includes(gNum)) state.extraGroups.push(gNum);
+      renderSorter();
+    }
+
+    function onSorterDrop(ev, gNum) {
+      ev.preventDefault();
+      ev.currentTarget.classList.remove("drag-over");
+      if (!state.dragTaskId) return;
+      moveTaskToGroup(state.dragTaskId, gNum);
+      state.dragTaskId = null;
+    }
+
+    function moveTaskToGroup(tid, gNum) {
+      const t = state.tasks.find(x => x.taskId === tid);
+      if (!t) return;
+      if (gNum > 0) {
+        const existing = state.tasks.find(x => Number(x.group) === gNum && x.taskId !== tid);
+        if (existing && existing.trade !== t.trade) {
+          showToast_(`Group ${gNum} is ${existing.trade} only`, "warn");
+          return;
+        }
+        if (existing && existing.day > 0) {
+          t.day = existing.day;
+          t.sub = existing.sub;
+        }
+      }
+      t.group = gNum;
+      state.selectedTaskId = null;
+      markDirty_();
+      renderAll();
+    }
+
+    function clearGroupBucket(gNum) {
+      state.tasks.forEach(t => { if (Number(t.group) === gNum) t.group = 0; });
+      markDirty_();
+      renderAll();
+    }
+
+    function ungroupAllLocal() {
+      state.tasks.forEach(t => { t.group = 0; });
+      state.extraGroups = [];
+      markDirty_();
+      renderAll();
+    }
+
+    function autoGroupLocal() {
+      const cap = state.avoidSchoolRun ? 300 : 480;
+      const sorted = [...state.tasks].sort((a, b) =>
+        (a.day || 99) - (b.day || 99) ||
+        a.stage.localeCompare(b.stage) ||
+        a.trade.localeCompare(b.trade) ||
+        parseStartHour(a.sub) - parseStartHour(b.sub)
+      );
+      const buckets = [];
+      sorted.forEach(t => {
+        const m = Number(t.mins) || 60;
+        let b = buckets.find(x => x.trade === t.trade && x.day === (t.day || 0) && x.mins + m <= cap);
+        if (!b) {
+          if (buckets.length >= 10) { t.group = 0; return; }
+          b = { num: buckets.length + 1, trade: t.trade, day: t.day || 0, mins: 0 };
+          buckets.push(b);
+        }
+        b.mins += m;
+        t.group = b.num;
+      });
+      markDirty_();
+      renderAll();
+    }
+
+    /* ================= DRAG & DROP / TAP-TO-MOVE ================= */
+    function markDirty_() {
+      state.dirty = true;
+      state.programStatus = "";
+      updateStatusBadges_();
+      document.getElementById("statusText").textContent = "Unsaved changes";
+    }
+
+    function onDragStartItem(ev, kind, id) {
+      state.dragItem = { kind, id };
+      document.body.classList.add("dragging");
+      const tip = document.getElementById("dragTip");
+      tip.style.display = "block";
+    }
+
+    function onDragEndItem() {
+      state.dragItem = null;
+      document.body.classList.remove("dragging");
+      document.getElementById("dragTip").style.display = "none";
+      document.querySelectorAll(".cell.drag-over").forEach(c => c.classList.remove("drag-over"));
+    }
+
+    function onCellDragOver(ev, day, hour) {
+      ev.preventDefault();
+      ev.currentTarget.classList.add("drag-over");
+      const tip = document.getElementById("dragTip");
+      tip.textContent = `Day ${day} · ${decToTime(hour)}`;
+      tip.style.left = (ev.clientX + 12) + "px";
+      tip.style.top = (ev.clientY - 24) + "px";
+    }
+
+    function onCellDrop(ev, day, hour) {
+      ev.preventDefault();
+      ev.currentTarget.classList.remove("drag-over");
+      if (!state.dragItem) return;
+      placeItem(state.dragItem.kind, state.dragItem.id, day, hour);
+      onDragEndItem();
+    }
+
+    function onDropTray(ev) {
+      ev.preventDefault();
+      if (!state.dragItem) return;
+      placeItem(state.dragItem.kind, state.dragItem.id, 0, "");
+      onDragEndItem();
+    }
+
+    function onCellClick(day, hour) {
+      if (state.selectedItem) {
+        placeItem(state.selectedItem.kind, state.selectedItem.id, day, hour);
+        cancelMove();
+        return;
+      }
+      openContractorModal(null, day, hour);
+    }
+
+    function placeItem(kind, id, day, hour) {
+      if (kind === "task") {
+        const b = buildBars().find(x => x.id === id);
+        if (!b) return;
+        b.tasks.forEach(t => {
+          t.day = day;
+          t.sub = day > 0 ? String(hour) : "";
+        });
+      } else if (kind === "delivery") {
+        const db = buildDeliveryBars().find(x => x.id === id);
+        if (!db) return;
+        db.items.forEach(d => {
+          d.day = day;
+          d.hour = day > 0 ? Number(hour) : 0;
+        });
+      }
+      if (day > state.visibleDays) state.visibleDays = Math.min(21, day);
+      markDirty_();
+      renderAll();
+    }
+
+    function cancelMove() {
+      state.selectedItem = null;
+      document.getElementById("moveHint").style.display = "none";
+      renderAll();
+    }
+
+    function addDay() {
+      if (state.visibleDays < 21) {
+        state.visibleDays++;
+        renderAll();
+      }
+    }
+
+    function pushDaysFrom(fromDay) {
+      state.tasks.forEach(t => { if (t.day >= fromDay) t.day = Math.min(21, t.day + 1); });
+      state.deliveries.forEach(d => { if (d.day >= fromDay) d.day = Math.min(21, d.day + 1); });
+      state.contractors.forEach(c => { if (c.day >= fromDay) c.day = Math.min(21, Number(c.day) + 1); });
+      if (state.visibleDays < 21) state.visibleDays++;
+      markDirty_();
+      renderAll();
+    }
+
+    function removeDay(dayNum) {
+      state.tasks.forEach(t => {
+        if (t.day === dayNum) { t.day = 0; t.sub = ""; }
+        else if (t.day > dayNum) t.day--;
+      });
+      state.deliveries.forEach(d => {
+        if (d.day === dayNum) { d.day = 0; d.hour = 0; }
+        else if (d.day > dayNum) d.day--;
+      });
+      state.contractors = state.contractors.filter(c => Number(c.day) !== dayNum).map(c => {
+        if (Number(c.day) > dayNum) c.day = Number(c.day) - 1;
+        return c;
+      });
+      if (state.visibleDays > 1) state.visibleDays--;
+      markDirty_();
+      renderAll();
+    }
+
+    /* ================= MODALS (TASK, DELIVERY, CONTRACTOR, PDF) ================= */
+    function openEditModal(barId) {
+      const b = buildBars().find(x => x.id === barId);
+      if (!b) return;
+      state.editModalBarId = barId;
+      document.getElementById("modalTitle").textContent = `${b.trade} — ${(b.mins / 60).toFixed(1)}h`;
+      document.getElementById("mDay").value = b.day || 1;
+      document.getElementById("mHour").value = String(b.startHour || 7.75);
+      document.getElementById("mBookedDate").value = b.bookedDate || "";
+      document.getElementById("mBookedTime").value = b.bookedTime || "";
+      document.getElementById("editModalBg").style.display = "flex";
+    }
+
+    function applyModal() {
+      const b = buildBars().find(x => x.id === state.editModalBarId);
+      if (!b) return;
+      const day = Number(document.getElementById("mDay").value) || 1;
+      const hour = Number(document.getElementById("mHour").value) || 7.75;
+      const bDate = document.getElementById("mBookedDate").value || "";
+      const bTime = document.getElementById("mBookedTime").value || "";
+      b.tasks.forEach(t => {
+        t.day = day;
+        t.sub = String(hour);
+        t.bookedDate = bDate;
+        t.bookedTime = bTime;
+      });
+      if (bDate && !state.startDate) {
+        state.startDate = bDate;
+        state.pendingStartDate = bDate;
+        state.startConfirmed = true;
+        document.getElementById("startDateInp").value = bDate;
+      }
+      if (day > state.visibleDays) state.visibleDays = Math.min(21, day);
+      closeModal("editModalBg");
+      markDirty_();
+      renderAll();
+    }
+
+    function moveModalToTray() {
+      const b = buildBars().find(x => x.id === state.editModalBarId);
+      if (!b) return;
+      b.tasks.forEach(t => { t.day = 0; t.sub = ""; });
+      closeModal("editModalBg");
+      markDirty_();
+      renderAll();
+    }
+
+    function startMoveFromModal() {
+      state.selectedItem = { kind: "task", id: state.editModalBarId };
+      closeModal("editModalBg");
+      document.getElementById("moveHint").style.display = "flex";
+      renderAll();
+    }
+
+    function openDelModal(delId) {
+      const db = buildDeliveryBars().find(x => x.id === delId);
+      if (!db) return;
+      state.editModalDelId = delId;
+      document.getElementById("delModalTitle").textContent = db.splitBySor ? `🚚 ${db.trade} (${db.sorKey})` : `🚚 ${db.trade} Materials`;
+      document.getElementById("delMatList").innerHTML = db.items.map(x =>
+        `<div>• <b>${x.orderQty} ${x.orderUom}</b> ${x.materialName} <span class="muted">(${x.sorKey})</span></div>`
+      ).join("");
+      document.getElementById("dDay").value = db.day || 1;
+      document.getElementById("dHour").value = String(db.startHour || 8);
+      document.getElementById("splitDelBtn").textContent = db.splitBySor ? "Merge by Trade" : "Split by SOR";
+      document.getElementById("delModalBg").style.display = "flex";
+    }
+
+    function applyDeliveryModal() {
+      const db = buildDeliveryBars().find(x => x.id === state.editModalDelId);
+      if (!db) return;
+      const day = Number(document.getElementById("dDay").value) || 1;
+      const hour = Number(document.getElementById("dHour").value) || 8;
+      db.items.forEach(d => { d.day = day; d.hour = hour; });
+      if (day > state.visibleDays) state.visibleDays = Math.min(21, day);
+      closeModal("delModalBg");
+      markDirty_();
+      renderAll();
+    }
+
+    function toggleDeliverySplit() {
+      const db = buildDeliveryBars().find(x => x.id === state.editModalDelId);
+      if (!db) return;
+      const nextSplit = !db.splitBySor;
+      state.deliveries.forEach(d => {
+        if (d.trade === db.trade) d.splitBySor = nextSplit;
+      });
+      closeModal("delModalBg");
+      markDirty_();
+      renderAll();
+    }
+
+    function unscheduleDelivery() {
+      const db = buildDeliveryBars().find(x => x.id === state.editModalDelId);
+      if (!db) return;
+      db.items.forEach(d => { d.day = 0; d.hour = 0; });
+      closeModal("delModalBg");
+      markDirty_();
+      renderAll();
+    }
+
+    function startMoveDelivery() {
+      state.selectedItem = { kind: "delivery", id: state.editModalDelId };
+      closeModal("delModalBg");
+      document.getElementById("moveHint").style.display = "flex";
+      renderAll();
+    }
+
+    function openContractorModal(conId, defDay, defHour) {
+      state.editConId = conId || null;
+      const existing = conId ? state.contractors.find(c => String(c.id) === String(conId)) : null;
+      document.getElementById("cType").value = existing ? existing.type : "Asbestos Removal";
+      document.getElementById("cLabel").value = existing ? (existing.label || "") : "";
+      document.getElementById("cDay").value = existing ? existing.day : (defDay || 1);
+      document.getElementById("cHour").value = String(existing ? existing.hour : (defHour || 7.75));
+      document.getElementById("cDur").value = String(existing ? existing.mins : 480);
+      document.getElementById("cNoOther").checked = existing ? !!existing.noOtherTrades : true;
+      document.getElementById("delConBtn").style.display = existing ? "inline-block" : "none";
+      document.getElementById("conModalBg").style.display = "flex";
+    }
+
+    function saveContractor() {
+      const obj = {
+        id: state.editConId || ("CON-" + Date.now()),
+        type: document.getElementById("cType").value,
+        label: document.getElementById("cLabel").value.trim(),
+        day: Number(document.getElementById("cDay").value) || 1,
+        hour: Number(document.getElementById("cHour").value) || 7.75,
+        mins: Number(document.getElementById("cDur").value) || 480,
+        noOtherTrades: document.getElementById("cNoOther").checked
+      };
+      if (state.editConId) {
+        const idx = state.contractors.findIndex(c => String(c.id) === String(state.editConId));
+        if (idx > -1) state.contractors[idx] = obj;
+      } else {
+        state.contractors.push(obj);
+      }
+      const endDay = obj.day + Math.max(0, Math.ceil(obj.mins / 480) - 1);
+      if (endDay > state.visibleDays) state.visibleDays = Math.min(21, endDay);
+      closeModal("conModalBg");
+      markDirty_();
+      renderAll();
+    }
+
+    function deleteContractor() {
+      state.contractors = state.contractors.filter(c => String(c.id) !== String(state.editConId));
+      closeModal("conModalBg");
+      markDirty_();
+      renderAll();
+    }
+
+    /* ================= TOOLTIP, COPY & PDF ================= */
+    function showTip(e, barId) {
+      if (window.matchMedia("(hover: none), (pointer: coarse)").matches) return;
+      const b = buildBars().find(x => x.id === barId);
+      if (!b) return;
+      const tip = document.getElementById("tooltip");
+      const booked = b.bookedDate ? `<div style="color:#93c5fd;margin-bottom:4px;">Booked: ${b.bookedDate.split("-").reverse().join("/")}${b.bookedTime ? " @ " + b.bookedTime : ""}</div>` : "";
+      const lines = b.tasks.map(t => `<div>• <b>${t.loc}</b>: ${t.desc} (${(t.mins / 60).toFixed(1)}h)</div>`).join("");
+      tip.innerHTML = `<div style="font-weight:700;margin-bottom:3px;">${b.trade} — ${(b.mins / 60).toFixed(1)}h</div>${booked}${lines}`;
+      tip.style.display = "block";
+      moveTip(e);
+    }
+    function moveTip(e) {
+      const tip = document.getElementById("tooltip");
+      if (tip.style.display !== "block") return;
+      tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 10, e.clientX + 12) + "px";
+      tip.style.top = Math.min(window.innerHeight - tip.offsetHeight - 10, e.clientY + 12) + "px";
+    }
+    function hideTip() { document.getElementById("tooltip").style.display = "none"; }
+
+    function copyProgramme() {
+      const taskBars = buildBars().filter(b => !b.unscheduled);
+      const out = [state.inspectionRef ? `WORK PROGRAM — ${state.inspectionRef}` : "WORK PROGRAM"];
+      for (let d = 1; d <= state.visibleDays; d++) {
+        const r = getDayRules_(d);
+        const dayItems = taskBars.filter(b => b.day === d).sort((a, b) => a.startHour - b.startHour);
+        if (!dayItems.length) continue;
+        out.push(`\nDay ${d}${r.dateLabel ? " (" + r.dateLabel + ")" : ""}`);
+        dayItems.forEach(b => {
+          const desc = b.tasks.map(t => `${t.loc}: ${t.desc}`).join("; ");
+          out.push(`- ${decToTime(b.startHour)} ${b.trade} (${(b.mins / 60).toFixed(1)}h) — ${desc}`);
+        });
+      }
+      navigator.clipboard?.writeText(out.join("\n"));
+      showToast_("✓ Work Program copied to clipboard", "ok");
+    }
+
+    function openPdfModal() { document.getElementById("pdfModalBg").style.display = "flex"; }
+
+    function generateSchedulePdf() {
+      const mode = document.getElementById("pdfMode").value;
+      const lang = document.getElementById("pdfLang").value;
+      const isRtl = (lang === "ar" || lang === "ur");
+      const taskBars = buildBars().filter(b => !b.unscheduled);
+      const delBars = buildDeliveryBars().filter(b => !b.unscheduled);
+      const conBars = buildContractorBars();
+      const dryInfo = computeDryInfo_(taskBars);
+
+      let bodyHtml = "";
+      for (let d = 1; d <= state.visibleDays; d++) {
+        const r = getDayRules_(d);
+        const rows = [
+          ...conBars.filter(c => c.day === d).map(c => ({ h: c.startHour, time: decToTime(c.startHour), trade: c.con.type, room: "Site", desc: c.con.label || "External Contractor", cls: "row-con" })),
+          ...delBars.filter(dl => dl.day === d).map(dl => ({ h: dl.startHour, time: decToTime(dl.startHour), trade: `Delivery (${dl.trade})`, room: "Site", desc: dl.items.map(i => `${i.orderQty} ${i.orderUom} ${i.materialName}`).join(", "), cls: "row-del" })),
+          ...taskBars.filter(tb => tb.day === d).map(tb => ({
+            h: tb.startHour,
+            time: `${decToTime(tb.startHour)} (${(tb.mins / 60).toFixed(1)}h)`,
+            trade: tb.trade,
+            room: [...new Set(tb.tasks.map(t => t.loc))].join(", "),
+            desc: mode === "customer"
+              ? tb.tasks.map(t => t.desc).join("; ")
+              : tb.tasks.map(t => `[${t.printed || t.sorKey}] ${t.desc}`).join("; "),
+            cls: ""
+          }))
+        ].sort((a, b) => a.h - b.h);
+
+        const dry = dryInfo.dryByDay.get(d) || [];
+        if (!rows.length && !dry.length) continue;
+
+        bodyHtml += `<div class="day-sec"><div class="day-hd">Day ${d}${r.dateLabel ? " — " + r.dateLabel : ""}${r.tag ? " (" + r.tag + ")" : ""}</div>`;
+        if (dry.length) bodyHtml += `<div class="dry-note">⏳ Drying: ${dry.join(" · ")}</div>`;
+        if (rows.length) {
+          bodyHtml += `<table><thead><tr><th style="width:18%">Time</th><th style="width:22%">Trade / Type</th><th style="width:18%">Room</th><th>Details</th></tr></thead><tbody>` +
+            rows.map(rw => `<tr class="${rw.cls}"><td>${rw.time}</td><td>${rw.trade}</td><td>${rw.room}</td><td>${rw.desc}</td></tr>`).join("") +
+            `</tbody></table>`;
+        }
+        bodyHtml += `</div>`;
+      }
+
+      const custNotice = mode === "customer" ? `<div class="cust-note">
+        <h2>Important Information</h2>
+        <ul>
+          <li><strong>Appointment Times:</strong> Start and finish times are approximate and may vary depending on site conditions and the progress of works.</li>
+          <li><strong>Clear Work Areas:</strong> Please ensure all areas where operatives need to work are cleared of furniture and personal items beforehand to allow safe working space and help prevent accidental damage.</li>
+          <li><strong>Working at Height:</strong> For any ceiling or high-level works, the floor area underneath must be completely clear to allow safe access. If the floor is obstructed, we may be unable to complete the work on the day.</li>
+          <li><strong>Pets:</strong> Please ensure any pets are kept safely locked away while operatives are on site.</li>
+        </ul>
+      </div>` : "";
+
+      const win = window.open("", "_blank");
+      win.document.write(`<!DOCTYPE html><html dir="${isRtl ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>Work Schedule</title>
+        <style>
+          body { font-family:Arial,sans-serif; font-size:11px; color:#111827; margin:20px; }
+          h1 { font-size:18px; margin:0 0 4px; }
+          .sub { color:#64748b; margin-bottom:14px; }
+          .day-sec { margin-bottom:14px; page-break-inside:avoid; }
+          .day-hd { background:#1e293b; color:#fff; padding:6px 10px; font-weight:bold; border-radius:4px 4px 0 0; }
+          .dry-note { background:#f3f4f6; padding:4px 10px; border:1px solid #e5e7eb; border-top:none; }
+          table { width:100%; border-collapse:collapse; }
+          th, td { border:1px solid #cbd5e1; padding:5px 8px; text-align:${isRtl ? "right" : "left"}; }
+          th { background:#f8fafc; }
+          .row-del { background:#fffbeb; } .row-con { background:#fef2f2; }
+          .cust-note { margin-top:14px; padding:10px 12px; background:#f8fafc; border:1px solid #cbd5e1; border-left:4px solid #1e293b; border-radius:4px; line-height:1.5; }
+          .cust-note h2 { margin:0 0 6px; font-size:12px; }
+          .cust-note ul { margin:0; padding-${isRtl ? "right" : "left"}:16px; }
+        </style></head><body>
+        <h1>${mode === "customer" ? "Work Schedule" : "Internal Work Program"}</h1>
+        <div class="sub">${mode === "customer" ? "Planned repair visits for your property" : "Full Schedule — SORs, Batches, Flags, Deliveries & Contractors"}</div>
+        ${bodyHtml}${custNotice}
+        <script>window.onload=()=>window.print();<\/script>
+      </body></html>`);
+      win.document.close();
+      closeModal("pdfModalBg");
+    }
+
+    /* ================= AUTO SORT, RE-SPLIT & BATCH ENGINE ================= */
+    async function runAutoSchedule(reSplit) {
+      const cap = state.avoidSchoolRun ? 300 : 480;
+      document.getElementById("statusText").textContent = reSplit ? "Re-splitting & sorting..." : "Auto-sorting...";
+
+      // Optional Re-Split: merge Part 2/N back into parent & split any >cap tasks into parts
+      if (reSplit) {
+        const partRows = state.tasks.filter(t => t.parentId && /\(Part\s*[2-9]\d*\/\d+\)/i.test(t.desc));
+        const qtyAdded = new Map();
+        const minsAdded = new Map();
+        partRows.forEach(pr => {
+          qtyAdded.set(pr.parentId, (qtyAdded.get(pr.parentId) || 0) + pr.qty);
+          minsAdded.set(pr.parentId, (minsAdded.get(pr.parentId) || 0) + pr.mins);
+        });
+
+        // Delete existing Part 2+ rows from Excel (highest row index first)
+        if (partRows.length) {
+          const sortedDel = [...partRows].sort((a, b) => b._row._rowIndex - a._row._rowIndex);
+          for (const pr of sortedDel) {
+            await deleteTableRow(FILES.main, "Tasks", pr._row._rowIndex);
+          }
+          state.tasks = state.tasks.filter(t => !partRows.includes(t));
+        }
+
+        // Restore parent tasks and split if > cap
+        for (const t of [...state.tasks]) {
+          if (qtyAdded.has(t.taskId)) {
+            if (t.qty > 1 || qtyAdded.get(t.taskId) > 1) t.qty += qtyAdded.get(t.taskId);
+            t.mins += minsAdded.get(t.taskId);
+            t.desc = t.desc.replace(/\s*\(Part\s*1\/\d+\)/i, "").trim();
+          }
+          if (t.mins > cap) {
+            const parts = Math.ceil(t.mins / cap);
+            const totalM = t.mins;
+            const totalQ = t.qty;
+            const baseDesc = t.desc.replace(/\s*\(Part\s*\d+\/\d+\)/i, "").trim();
+            t.mins = Math.ceil(totalM / parts);
+            t.qty = totalQ >= parts ? Math.ceil(totalQ / parts) : 1;
+            t.desc = `${baseDesc} (Part 1/${parts})`;
+            await patchTableRow(FILES.main, "Tasks", t._row._rowIndex, buildTaskRowArray_(t));
+
+            for (let p = 2; p <= parts; p++) {
+              const newRow = [...t._row._raw];
+              const newId = `${t.taskId}-P${p}`;
+              const pDesc = `${baseDesc} (Part ${p}/${parts})`;
+              const pMins = p === parts ? totalM - t.mins * (parts - 1) : t.mins;
+              const pQty = totalQ >= parts ? (p === parts ? Math.max(1, totalQ - t.qty * (parts - 1)) : t.qty) : 1;
+              setColVal(newRow, t._row._headers, "TaskID", newId);
+              setColVal(newRow, t._row._headers, "ParentTaskID", t.taskId);
+              setColVal(newRow, t._row._headers, "TaskDescription", pDesc);
+              setColVal(newRow, t._row._headers, "TotalTimeMins", pMins);
+              setColVal(newRow, t._row._headers, "Qty", pQty);
+              await addTableRow(FILES.main, "Tasks", newRow);
+            }
+          }
+        }
+        if (partRows.length || state.tasks.some(t => /\(Part\s*1\/\d+\)/i.test(t.desc))) {
+          await loadAllData();
+          openWorkProgram();
+        }
+      }
+
+      // Stage -> Trade -> Room DryDelay auto-scheduler
+      const stageNum = s => { const m = String(s || "").match(/^(\d+)/); return m ? Number(m[1]) : 9; };
+      const amSub = state.avoidSchoolRun ? "9.5" : "7.75";
+      const pmSub = state.avoidSchoolRun ? "12" : "13";
+      const halfDay = Math.floor(cap / 2);
+
+      const daySlots = new Map();
+      const getSlot = d => { if (!daySlots.has(d)) daySlots.set(d, { am: false, pm: false }); return daySlots.get(d); };
+      const roomReadyDay = new Map();
+      const parentReadyDay = new Map();
+
+      const ordered = [...state.tasks].sort((a, b) =>
+        stageNum(a.stage) - stageNum(b.stage) ||
+        a.trade.localeCompare(b.trade) ||
+        a.loc.localeCompare(b.loc) ||
+        a.taskId.localeCompare(b.taskId)
+      );
+
+      let tradeCursor = new Map();
+      ordered.forEach(t => {
+        const roomKey = t.loc.toLowerCase();
+        const isSplit = /\(Part\s*\d+\/\d+\)/i.test(t.desc);
+        let minDay = Math.max(roomReadyDay.get(roomKey) || 1, tradeCursor.get(t.trade) || 1);
+        if (t.parentId && !isSplit && parentReadyDay.has(t.parentId)) {
+          minDay = Math.max(minDay, parentReadyDay.get(t.parentId));
+        }
+
+        let d = minDay;
+        let sub = amSub;
+        if (t.mins <= halfDay) {
+          while (true) {
+            const s = getSlot(d);
+            if (!s.am) { s.am = true; sub = amSub; break; }
+            if (!s.pm) { s.pm = true; sub = pmSub; break; }
+            d++;
+          }
+        } else {
+          while (true) {
+            const s = getSlot(d);
+            if (!s.am && !s.pm) { s.am = true; s.pm = true; sub = amSub; break; }
+            d++;
+          }
+        }
+        t.day = Math.min(21, d);
+        t.sub = sub;
+        if (t.mins > halfDay) tradeCursor.set(t.trade, t.day + 1);
+
+        const ready = t.day + 1 + (t.dry || 0);
+        roomReadyDay.set(roomKey, Math.max(roomReadyDay.get(roomKey) || 1, ready));
+        const rootId = (t.parentId && isSplit) ? t.parentId : t.taskId;
+        parentReadyDay.set(rootId, Math.max(parentReadyDay.get(rootId) || 1, ready));
+      });
+
+      autoGroupLocal();
+      state.visibleDays = Math.min(21, Math.max(1, ...state.tasks.map(t => t.day || 0)));
+      markDirty_();
+      renderAll();
+      document.getElementById("statusText").textContent = "Auto-sorted (unsaved)";
+    }
+
+    function computeBatchesPreview_() {
+      const groupedMap = new Map();
+      const units = [];
+      state.tasks.forEach(t => {
+        const sg = Number(t.group) || 0;
+        const day = Number(t.day) || 99;
+        const sub = parseStartHour(t.sub);
+        if (sg > 0) {
+          const key = `${t.trade}||${sg}`;
+          if (!groupedMap.has(key)) {
+            const u = { isGrouped: true, trade: t.trade, sg, day, sub, tasks: [] };
+            groupedMap.set(key, u);
+            units.push(u);
+          }
+          const u = groupedMap.get(key);
+          u.tasks.push(t);
+          if (day < u.day) u.day = day;
+          if (sub < u.sub) u.sub = sub;
+        } else {
+          units.push({ isGrouped: false, trade: t.trade, sg: 0, day, sub, tasks: [t] });
+        }
+      });
+
+      units.sort((a, b) => a.day - b.day || a.sub - b.sub || a.trade.localeCompare(b.trade) || a.sg - b.sg);
+
+      let batchNum = 1, countInBatch = 0, groupNumInBatch = 0;
+      const batches = [];
+      units.forEach(u => {
+        for (let i = 0; i < u.tasks.length; i += 10) {
+          const chunk = u.tasks.slice(i, i + 10);
+          if (countInBatch > 0 && countInBatch + chunk.length > 10) {
+            batchNum++;
+            countInBatch = 0;
+            groupNumInBatch = 0;
+          }
+          const assignedGroup = u.isGrouped ? ++groupNumInBatch : "";
+          chunk.forEach(t => {
+            t.batch = batchNum;
+            t.batchGroup = assignedGroup;
+          });
+          countInBatch += chunk.length;
+          let bObj = batches.find(x => x.batch === batchNum);
+          if (!bObj) { bObj = { batch: batchNum, count: 0 }; batches.push(bObj); }
+          bObj.count = countInBatch;
+        }
+      });
+      return batches;
+    }
+
+    /* ================= CONFLICT CHECK, CONFIRM, OVERRIDE & SAVE ================= */
+    function checkConflicts_() {
+      const issues = [];
+      const taskBars = buildBars();
+      const delBars = buildDeliveryBars();
+      const conBars = buildContractorBars();
+      const dryInfo = computeDryInfo_(taskBars);
+
+      const unsched = taskBars.filter(b => b.unscheduled);
+      if (unsched.length) issues.push(`${unsched.length} unscheduled task bar(s) still in the tray.`);
+
+      const unschedDels = delBars.filter(d => d.unscheduled);
+      if (unschedDels.length) issues.push(`${unschedDels.length} unscheduled material delivery bar(s) still in the tray.`);
+
+      taskBars.filter(b => !b.unscheduled).forEach(b => {
+        const r = getDayRules_(b.day);
+        if (b.mins > r.capMins) issues.push(`Day ${b.day} ${b.trade} (${(b.mins / 60).toFixed(1)}h) exceeds ${(r.capMins / 60).toFixed(1)}h cap.`);
+        if (b.startHour < r.start - 0.05 || (b.startHour + b.mins / 60) > r.end + 0.05) {
+          issues.push(`Day ${b.day} ${b.trade} runs outside working hours (${decToTime(r.start)}–${decToTime(r.end)}).`);
+        }
+        const dw = dryInfo.warnings.get(b.id);
+        if (dw) issues.push(`Day ${b.day} ${b.trade} (${b.room}): ${dw}`);
+        if (conBars.some(c => c.day === b.day && c.con.noOtherTrades)) {
+          issues.push(`Day ${b.day} ${b.trade} overlaps with a "No Other Trades" contractor.`);
+        }
+      });
+
+      delBars.filter(d => !d.unscheduled).forEach(d => {
+        const r = getDayRules_(d.day);
+        if (d.startHour < r.start - 0.05 || (d.startHour + 1) > r.end + 0.05) {
+          issues.push(`Day ${d.day} ${d.trade} Delivery sits outside working hours.`);
+        }
+      });
+
+      return issues;
+    }
+
+    function confirmProgram() {
+      const issues = checkConflicts_();
+      if (issues.length) {
+        document.getElementById("conflictList").innerHTML = issues.map(i => `<li>${i}</li>`).join("");
+        document.getElementById("conflictModalBg").style.display = "flex";
+        return;
+      }
+      if (!state.startDate) {
+        if (!confirm("No Start Date is set. Confirm program anyway using Day 1, Day 2 numbering?")) return;
+      }
+      saveAll("Confirmed");
+    }
+
+    function openOverridePopup() {
+      document.getElementById("overrideModalBg").style.display = "flex";
+    }
+
+    function confirmStandaloneOverride() {
+      closeModal("overrideModalBg");
+      saveAll("Overridden");
+    }
+
+    function buildTaskRowArray_(t) {
+      const row = [...t._row._raw];
+      setColVal(row, t._row._headers, "TaskDescription", t.desc);
+      setColVal(row, t._row._headers, "TotalTimeMins", t.mins);
+      setColVal(row, t._row._headers, "Qty", t.qty);
+      setColVal(row, t._row._headers, "WorkDay", t.day > 0 ? t.day : "");
+      setColVal(row, t._row._headers, "TradeSubOrder", t.day > 0 ? String(t.sub) : "");
+      setColVal(row, t._row._headers, "SORGroup", t.group >= 0 ? t.group : 0);
+      setColVal(row, t._row._headers, "JobBatch", t.batch || "");
+      setColVal(row, t._row._headers, "JobGroupNum", t.batchGroup || "");
+      setColVal(row, t._row._headers, "BookedDate", t.bookedDate || "");
+      setColVal(row, t._row._headers, "BookedTime", t.bookedTime || "");
+      return row;
+    }
+
+    async function saveAll(progStatus) {
+      const saveBtn = document.getElementById("saveBtn");
+      const confBtn = document.getElementById("confirmBtn");
+      const stEl = document.getElementById("statusText");
+      try {
+        saveBtn.disabled = true;
+        confBtn.disabled = true;
+        stEl.textContent = "Saving to OneDrive...";
+
+        if (progStatus === "Confirmed") {
+          state.tasks.forEach(t => {
+            if (t.day > 0) {
+              if (!t.bookedDate && state.startDate) {
+                const iso = getDayRules_(t.day).iso;
+                if (iso) t.bookedDate = iso;
+              }
+              if (!t.bookedTime) t.bookedTime = decToTime(parseStartHour(t.sub));
+            }
+          });
+        }
+
+        computeBatchesPreview_();
+
+        for (const t of state.tasks) {
+          await patchTableRow(FILES.main, "Tasks", t._row._rowIndex, buildTaskRowArray_(t));
+        }
+
+        for (const d of state.deliveries) {
+          const row = [...d._row._raw];
+          setColVal(row, d._row._headers, "DeliveryDay", d.day > 0 ? d.day : "");
+          setColVal(row, d._row._headers, "DeliveryHour", d.hour > 0 ? d.hour : "");
+          setColVal(row, d._row._headers, "SplitBySOR", !!d.splitBySor);
+          await patchTableRow(FILES.main, "TaskMaterials", d._row._rowIndex, row);
+        }
+
+        const propObj = appData.properties.find(p => String(p.PropertyID) === state.propertyId);
+        if (propObj) {
+          const pRow = [...propObj._raw];
+          setColVal(pRow, propObj._headers, "ProgramStatus", progStatus || "");
+          setColVal(pRow, propObj._headers, "ContractorsJSON", JSON.stringify(state.contractors || []));
+          await patchTableRow(FILES.main, "PropertyProfile", propObj._rowIndex, pRow);
+        }
+
+        state.programStatus = progStatus || "";
+        state.dirty = false;
+        updateStatusBadges_();
+        renderAll();
+
+        const msg = progStatus === "Confirmed"
+          ? "✓ Program Confirmed & Saved!"
+          : progStatus === "Overridden"
+          ? "⚠ Program Overridden & Saved!"
+          : "Draft Saved!";
+        stEl.textContent = msg;
+        showToast_(msg, progStatus === "Confirmed" ? "ok" : progStatus === "Overridden" ? "warn" : "info");
+        await loadAllData();
+      } catch (e) {
+        stEl.textContent = "Error: " + e.message;
+        saveBtn.disabled = false;
+      } finally {
+        confBtn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>

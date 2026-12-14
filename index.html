@@ -962,7 +962,7 @@
       document.getElementById("propDetailView").style.display = "block";
 
       const c = getPropChecks_(p);
-      ddocument.getElementById("openChkBtn").style.display = c.isFull ? "inline-block" : "none";
+      document.getElementById("openChkBtn").style.display = c.isFull ? "inline-block" : "none";
       document.getElementById("propStatusStrip").innerHTML =
         (c.isFull ? `<span class="st-pill ${c.checkDone ? "st-grn" : "st-red"}" onclick="openChecklistView()">Checklist: ${c.checkTxt}</span>` : "") +
         `<span class="st-pill ${c.grpDone ? "st-grn" : "st-red"}" onclick="openWorkProgram()">SOR Groups: ${c.grpDone ? "✓" : "⚠"}</span>` +
@@ -1560,8 +1560,9 @@
         }
 
         // Sync TaskMaterials for checked materials
-        if (appData.materials.length) {
-          const mHeaders = appData.materials[0]._headers;
+        // Sync TaskMaterials for checked materials
+        if (taskForm.matPicks.some(x => x.checked) || appData.materials.some(m => String(m.TaskID) === mainTaskId)) {
+          const mHeaders = appData.materials[0]?._headers || ["TaskMaterialID","TaskID","PropertyID","MaterialID","WastagePct","RawQty","OrderQty","OrderUOM","SupplyMethod","DeliveryDay","DeliveryHour","SplitBySOR"];
           const oldMats = appData.materials.filter(m => String(m.TaskID) === mainTaskId).sort((a, b) => b._rowIndex - a._rowIndex);
           for (const om of oldMats) await deleteTableRow(FILES.main, "TaskMaterials", om._rowIndex);
 
@@ -1712,7 +1713,7 @@
       let rows = preTask ? appData.responses.filter(r => String(r.TaskID) === String(preTask.TaskID)) : [];
 
       // Seed rows from CheckList if not yet created for this property
-      if (!rows.length && appData.checklist.length && appData.responses.length) {
+      if (!rows.length && appData.checklist.length) {
         const batchId = preTask ? String(preTask.TaskID) : ("PRE-" + state.propertyId);
         if (!preTask && appData.tasks.length) {
           const tHdr = appData.tasks[0]._headers;
@@ -1722,7 +1723,7 @@
           setColVal(tRow, tHdr, "InspectionType", "Full Inspection");
           await addTableRow(FILES.main, "Tasks", tRow);
         }
-        const rHdr = appData.responses[0]._headers;
+        const rHdr = appData.responses[0]?._headers || ["ResponseID","TaskID","ChecklistItemID","Location","ChecklistItem","Trade","Result","Timestamp","SortOrder","Comments"];
         for (const c of appData.checklist) {
           if (!c.ChecklistItemID) continue;
           const rawLoc = String(c.Location || "").trim();

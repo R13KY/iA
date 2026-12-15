@@ -201,11 +201,20 @@
     .conflict-list li { margin-bottom:5px; }
 
     /* Bottom Nav Bar */
-    .bottom-nav { position:fixed; bottom:0; left:0; right:0; z-index:45; background:#000; border-top:1px solid #27272a; display:flex; justify-content:space-around; padding:6px 4px calc(6px + env(safe-area-inset-bottom)); }
-    .bn-btn { flex:1; background:none; border:none; color:#9ca3af; font-size:10px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 2px; cursor:pointer; position:relative; }
-    .bn-btn span.ic { font-size:17px; line-height:1.1; }
-    .bn-btn.on { color:#60a5fa; }
-    .bn-badge { position:absolute; top:1px; right:18%; background:#d97706; color:#fff; font-size:9px; font-weight:800; padding:1px 5px; border-radius:999px; display:none; }
+        /* Left Sliding Drawer */
+    .menu-btn { background:#18181b; color:#fff; border:1px solid #27272a; border-radius:7px; padding:5px 10px; font-size:18px; line-height:1; cursor:pointer; position:relative; }
+    .menu-dot { position:absolute; top:-4px; right:-4px; background:#d97706; color:#fff; font-size:9px; font-weight:800; padding:1px 5px; border-radius:999px; display:none; }
+    .drawer-bg { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:85; opacity:0; pointer-events:none; transition:opacity .2s; }
+    .drawer-bg.open { opacity:1; pointer-events:auto; }
+    .drawer { position:fixed; top:0; left:0; bottom:0; width:260px; max-width:82vw; background:#111827; color:#fff; z-index:90; transform:translateX(-100%); transition:transform .22s ease; display:flex; flex-direction:column; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); box-shadow:4px 0 20px rgba(0,0,0,.35); }
+    .drawer.open { transform:translateX(0); }
+    .drawer-hd { padding:16px; border-bottom:1px solid #27272a; display:flex; justify-content:space-between; align-items:center; }
+    .drawer-item { width:100%; background:none; border:none; color:#e5e7eb; text-align:left; padding:13px 16px; font-size:14px; font-weight:600; display:flex; align-items:center; gap:10px; cursor:pointer; }
+    .drawer-item:hover { background:#1f2937; }
+    .drawer-item.on { background:#1e3a8a; color:#fff; }
+    .drawer-sep { height:1px; background:#27272a; margin:6px 0; }
+    .bn-badge { margin-left:auto; background:#d97706; color:#fff; font-size:10px; font-weight:800; padding:2px 7px; border-radius:999px; display:none; }
+
 
     /* Compact Property Bar & App Forms */
     .prop-act-bar { display:flex; gap:6px; align-items:center; margin-bottom:10px; flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; }
@@ -223,6 +232,10 @@
     .chk-room-hd { cursor:pointer; user-select:none; }
     .chk-room-body.collapsed { display:none; }
 
+        .field-grp { margin-bottom:14px; }
+    .modal textarea { width:100%; min-height:96px; padding:12px 14px; border:1px solid var(--border); border-radius:10px; font-size:16px; font-family:inherit; line-height:1.4; resize:vertical; background:#fff; }
+    .sor-meta { margin-top:6px; font-size:12px; font-weight:600; color:#475569; }
+
     @media (max-width:640px) {
       .home-wrap { padding:10px; }
       .topbar { position:static; }
@@ -232,12 +245,19 @@
       .day-col-hd, .day-col { position:sticky; left:0; z-index:12; width:112px; min-width:112px; box-shadow:2px 0 4px rgba(0,0,0,.06); }
       .day-col-hd { z-index:16; }
       .modal-bg { align-items:flex-end; padding:0; }
-      .modal { max-width:100% !important; max-height:88vh; border-radius:16px 16px 0 0; padding:16px 14px calc(18px + env(safe-area-inset-bottom)); }
-      .form-grid { grid-template-columns:1fr; gap:8px; }
-      .modal input:not([type="checkbox"]), .modal select, .modal .btn, .c-btn { min-height:44px; border-radius:9px; }
-      .modal-actions { justify-content:stretch; }
+      .modal { max-width:100% !important; max-height:94vh; border-radius:16px 16px 0 0; padding:18px 16px calc(22px + env(safe-area-inset-bottom)); }
+      #taskModalBg .modal { min-height:92vh; }
+      .modal h3 { font-size:17px; margin-bottom:14px; }
+      .modal label { font-size:12px; margin-bottom:5px; }
+      .form-grid { grid-template-columns:1fr; gap:12px; }
+      .modal input:not([type="checkbox"]), .modal select { min-height:50px; padding:12px 14px; border-radius:10px; font-size:16px !important; background:#fff; }
+      .modal .btn, .c-btn { min-height:48px; border-radius:10px; font-size:14px; }
+      .stepper button { width:52px; min-width:52px; height:50px; font-size:20px; border-radius:10px; }
+      .acc-btn { min-height:48px; padding:12px 14px; font-size:13px; margin-top:10px; }
+      .modal-actions { justify-content:stretch; margin-top:16px; gap:8px; }
       .modal-actions .btn { flex:1; }
     }
+
 
     @media print { .topbar-tools, .top-panel, .panel-resizer, .prog-tools, .tray, .hint, .footer, #addDayBtn, .day-btns { display:none !important; } body { padding-bottom:0; background:#fff; } .grid { min-width:0; } }
   </style>
@@ -246,8 +266,12 @@
 
   <!-- HOME / PROPERTY LIST -->
   <div id="homeScreen">
-    <div class="home-bar">
-      <div style="font-weight:700;font-size:15px;">Inspection Assistant</div>
+        <div class="home-bar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button id="menuBtn" class="menu-btn" style="display:none;" onclick="toggleDrawer(true)">≡<span id="menuDot" class="menu-dot">0</span></button>
+        <div style="font-weight:700;font-size:15px;">Inspection Assistant</div>
+      </div>
+
       <div style="display:flex;align-items:center;gap:8px;">
         <span id="userLabel" style="font-size:12px;color:#a1a1aa;"></span>
         <button id="loginBtn" class="btn btn-pri" onclick="signIn()">Sign in with Microsoft</button>
@@ -318,13 +342,24 @@
       </div>
     </div>
 
-    <nav id="bottomNav" class="bottom-nav" style="display:none;">
-      <button class="bn-btn on" data-tab="props" onclick="switchMainTab('props')"><span class="ic">🏠</span>Jobs</button>
-      <button class="bn-btn" data-tab="queue" onclick="switchMainTab('queue')"><span class="ic">⚙️</span>Queue</button>
-      <button class="bn-btn" data-tab="asbestos" onclick="switchMainTab('asbestos')"><span class="ic">☣️</span>Asbestos</button>
-      <button class="bn-btn" data-tab="settings" onclick="switchMainTab('settings')"><span class="ic">👤</span>Settings</button>
-      <button class="bn-btn" onclick="syncNow()"><span class="ic">🔄</span>Sync<span id="navSyncBadge" class="bn-badge">0</span></button>
-    </nav>
+        <div id="drawerBg" class="drawer-bg" onclick="toggleDrawer(false)"></div>
+    <aside id="sideDrawer" class="drawer">
+      <div class="drawer-hd">
+        <div>
+          <div style="font-weight:700;font-size:15px;">Inspection Assistant</div>
+          <div id="drawerUser" style="font-size:11px;color:#9ca3af;"></div>
+        </div>
+        <button class="menu-btn" onclick="toggleDrawer(false)">×</button>
+      </div>
+      <button class="drawer-item on" data-tab="props" onclick="switchMainTab('props')">🏠 Jobs</button>
+      <button class="drawer-item" data-tab="queue" onclick="switchMainTab('queue')">⚙️ Auto Queue</button>
+      <button class="drawer-item" data-tab="asbestos" onclick="switchMainTab('asbestos')">☣️ Asbestos</button>
+      <button class="drawer-item" data-tab="settings" onclick="switchMainTab('settings')">👤 Settings</button>
+      <div class="drawer-sep"></div>
+      <button class="drawer-item" onclick="toggleDrawer(false);syncNow()">🔄 Sync Now <span id="navSyncBadge" class="bn-badge">0</span></button>
+      <button class="drawer-item" onclick="toggleDrawer(false);refreshCatalogs()">↻ Refresh Catalogs</button>
+    </aside>
+
   </div>
 
   <!-- WORK PROGRAM SCREEN (Exact WorkSchedule.html) -->
@@ -690,82 +725,69 @@
     </div>
   </div>
 
-  <!-- ADD / EDIT REPAIR TASK + SOR & MATERIAL PICKER MODAL -->
+    <!-- ADD / EDIT REPAIR TASK + SOR & MATERIAL PICKER MODAL -->
   <div id="taskModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('taskModalBg')">
     <div class="modal" style="max-width:560px;">
       <h3 id="taskModalTitle">Add Repair Task</h3>
-      <div class="form-grid">
-        <div>
-          <label>Room / Location *</label>
-          <input id="tLoc" list="roomOptions" placeholder="e.g. Kitchen">
-          <datalist id="roomOptions">
-            <option value="Front External"><option value="Rear External"><option value="Hallway">
-            <option value="Living Room"><option value="Kitchen"><option value="Bathroom">
-            <option value="Bedroom 1"><option value="Bedroom 2"><option value="Bedroom 3">
-            <option value="Landing"><option value="Stairs"><option value="WC"><option value="Loft">
-          </datalist>
+
+      <div class="field-grp">
+        <label>Trade *</label>
+        <select id="tTrade" onchange="renderSorSearchResults()"></select>
+      </div>
+
+      <div class="field-grp">
+        <label>Room / Location *</label>
+        <select id="tLoc"></select>
+      </div>
+
+      <div class="field-grp">
+        <label>Job Description * <span class="muted">(searches SORs)</span></label>
+        <textarea id="tDesc" rows="3" placeholder="e.g. Repair plaster ceiling..." oninput="renderSorSearchResults()"></textarea>
+      </div>
+
+      <div class="field-grp">
+        <label>Quantity <span id="tUomLbl" class="muted"></span></label>
+        <div class="stepper">
+          <button type="button" onclick="stepNum('tQty',-1,0.01,999,recalcTaskTotals)">−</button>
+          <input id="tQty" type="number" step="0.01" min="0.01" value="1" oninput="recalcTaskTotals()">
+          <button type="button" onclick="stepNum('tQty',1,0.01,999,recalcTaskTotals)">+</button>
         </div>
-        <div>
-          <label>Trade Filter</label>
-          <select id="tTrade" onchange="renderSorSearchResults()"></select>
-        </div>
       </div>
 
-      <div style="margin-bottom:10px;">
-        <label>Search SOR (Code or Keywords)</label>
-        <input id="tSorSearch" type="text" placeholder="Type keywords e.g. gully, skim, door..." oninput="renderSorSearchResults()">
-        <div id="tSorResults" class="sor-results"></div>
-        <div id="tPickedSorInfo" style="margin-top:6px;font-size:12px;font-weight:700;color:#1e40af;"></div>
+      <div class="field-grp">
+        <label id="tSorLabel">Main SOR — Add Description &amp; Qty</label>
+        <select id="tSorSelect" onchange="selectSorKey(this.value, true)"></select>
+        <div id="tTotalsBox" class="sor-meta">£0.00 • 0.0h</div>
       </div>
 
-      <div style="margin-bottom:10px;">
-        <label>Task Description *</label>
-        <input id="tDesc" type="text" placeholder="Site description">
-      </div>
-
-      <div class="form-grid">
-        <div>
-          <div class="form-grid">
-        <div>
-          <label>Quantity <span id="tUomLbl" class="muted"></span></label>
-          <div class="stepper">
-            <button type="button" onclick="stepNum('tQty',-1,0.01,999,recalcTaskTotals)">−</button>
-            <input id="tQty" type="number" step="0.01" min="0.01" value="1" oninput="recalcTaskTotals()">
-            <button type="button" onclick="stepNum('tQty',1,0.01,999,recalcTaskTotals)">+</button>
+      <button type="button" class="acc-btn" onclick="toggleAcc('tExtraAcc',this)"><span id="tExtraLbl">Asbestos &amp; Cause · Not Required</span><span>▼</span></button>
+      <div id="tExtraAcc" class="acc-body">
+        <div class="field-grp">
+          <label>Asbestos Status</label>
+          <select id="tAsbestos" style="display:none;">
+            <option value="Not Required">Not Required</option>
+            <option value="Check Required">Check Required</option>
+            <option value="Cleared">Cleared</option>
+          </select>
+          <div class="seg-group">
+            <button type="button" class="seg-btn" data-seg="tAsbestos" data-val="Not Required" onclick="setSeg('tAsbestos','Not Required',updateTaskExtraLbl_)">Not Req</button>
+            <button type="button" class="seg-btn" data-seg="tAsbestos" data-val="Check Required" onclick="setSeg('tAsbestos','Check Required',updateTaskExtraLbl_)">Check Req</button>
+            <button type="button" class="seg-btn" data-seg="tAsbestos" data-val="Cleared" onclick="setSeg('tAsbestos','Cleared',updateTaskExtraLbl_)">Cleared</button>
           </div>
         </div>
-        <div>
-          <label>Totals (Auto)</label>
-          <div id="tTotalsBox" style="min-height:44px;display:flex;align-items:center;padding:7px 10px;background:#f8fafc;border:1px solid var(--border);border-radius:9px;font-size:13px;font-weight:700;">£0.00 • 0.0h</div>
+        <div class="field-grp" style="margin-bottom:0;">
+          <label>Damage Cause</label>
+          <select id="tCause" onchange="updateTaskExtraLbl_()">
+            <option value="Fair Wear & Tear">Fair Wear &amp; Tear</option>
+            <option value="Weather / Storm">Weather / Storm</option>
+            <option value="Structural / Utility Fault">Structural / Utility Fault</option>
+            <option value="Third Party / Vandalism">Third Party / Vandalism</option>
+            <option value="Accidental Damage">Accidental Damage (Recharge)</option>
+            <option value="Wilful Damage">Wilful Damage (Recharge)</option>
+            <option value="Tenant Neglect / Misuse">Tenant Neglect / Misuse (Recharge)</option>
+            <option value="Unauthorised Alteration">Unauthorised Alteration (Recharge)</option>
+          </select>
         </div>
-      </div>
-
-      <div style="margin-bottom:8px;">
-        <label>Asbestos Status</label>
-        <select id="tAsbestos" style="display:none;">
-          <option value="Not Required">Not Required</option>
-          <option value="Check Required">Check Required</option>
-          <option value="Cleared">Cleared</option>
-        </select>
-        <div class="seg-group">
-          <button type="button" class="seg-btn" data-seg="tAsbestos" data-val="Not Required" onclick="setSeg('tAsbestos','Not Required')">Not Req</button>
-          <button type="button" class="seg-btn" data-seg="tAsbestos" data-val="Check Required" onclick="setSeg('tAsbestos','Check Required')">Check Req</button>
-          <button type="button" class="seg-btn" data-seg="tAsbestos" data-val="Cleared" onclick="setSeg('tAsbestos','Cleared')">Cleared</button>
-        </div>
-      </div>
-
-      <button type="button" class="acc-btn" onclick="toggleAcc('tCauseAcc',this)"><span>Damage Cause &amp; Recharge</span><span>▼</span></button>
-      <div id="tCauseAcc" class="acc-body">
-        <select id="tCause">
-          <option value="Fair Wear & Tear">Fair Wear &amp; Tear</option>
-          <option value="Weather / Storm">Weather / Storm</option>
-          <option value="Structural / Utility Fault">Structural / Utility Fault</option>
-          <option value="Third Party / Vandalism">Third Party / Vandalism</option>
-          <option value="Accidental Damage">Accidental Damage (Recharge)</option>
-          <option value="Wilful Damage">Wilful Damage (Recharge)</option>
-          <option value="Tenant Neglect / Misuse">Tenant Neglect / Misuse (Recharge)</option>
-          <option value="Unauthorised Alteration">Unauthorised Alteration (Recharge)</option>
-        </select>
       </div>
 
       <div id="tRelSorSection">
@@ -800,6 +822,7 @@
       </div>
     </div>
   </div>
+
 
   <!-- JOB MATERIALS ROLLUP MODAL -->
   <div id="jobMatsModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('jobMatsModalBg')">
@@ -928,11 +951,16 @@
         btn.className = n > 0 ? "btn btn-amb" : "btn btn-sec";
         btn.disabled = isSyncing;
       }
-      const nb = document.getElementById("navSyncBadge");
+            const nb = document.getElementById("navSyncBadge");
       if (nb) { nb.textContent = n; nb.style.display = n > 0 ? "inline-block" : "none"; }
-      const bnav = document.getElementById("bottomNav");
+      const md = document.getElementById("menuDot");
+      if (md) { md.textContent = n; md.style.display = n > 0 ? "inline-block" : "none"; }
+      const mBtn = document.getElementById("menuBtn");
       const loggedIn = document.getElementById("loginBtn")?.style.display === "none";
-      if (bnav) bnav.style.display = loggedIn ? "flex" : "none";
+      if (mBtn) mBtn.style.display = loggedIn ? "inline-block" : "none";
+      const du = document.getElementById("drawerUser");
+      if (du && appData.user) du.textContent = `${appData.user.DisplayName || appData.user.Email} (${appData.user.Role || "Admin"})`;
+
     }
 
     async function fetchWithTimeout_(url, opts = {}, timeoutMs = 10000, retries = 1) {
@@ -1551,15 +1579,22 @@
       if (sp) sp.textContent = open ? "▼" : "▲";
     }
 
+        function toggleDrawer(open) {
+      document.getElementById("sideDrawer").classList.toggle("open", open);
+      document.getElementById("drawerBg").classList.toggle("open", open);
+    }
+
     function switchMainTab(tab) {
+      toggleDrawer(false);
       ["propListView", "propDetailView", "checklistView", "autoQueueView", "asbestosView", "settingsView"]
         .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = "none"; });
-      document.querySelectorAll(".bn-btn[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+      document.querySelectorAll(".drawer-item[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
       if (tab === "props") { document.getElementById("propListView").style.display = "block"; renderPropList(); }
       else if (tab === "queue") { document.getElementById("autoQueueView").style.display = "block"; renderAutoQueueView(); }
       else if (tab === "asbestos") { document.getElementById("asbestosView").style.display = "block"; renderAsbestosView(); }
       else if (tab === "settings") { document.getElementById("settingsView").style.display = "block"; renderSettingsView(); }
     }
+
 
     function renderAutoQueueView() {
       const items = appData.properties.filter(p => String(p.AutoStatus || "Draft") !== "Draft");
@@ -1784,6 +1819,22 @@
       return isVoid ? (vCode || rCode) : (rCode || vCode);
     }
 
+       const STANDARD_ROOMS = [
+      "Front External","Rear External","Front Garden","Rear Garden","Hallway","Stairs","Landing",
+      "Living Room","Dining Room","Kitchen","Utility","Bathroom","Bathroom 1","Bathroom 2","Bathroom 3",
+      "Separate WC","Bedroom 1","Bedroom 2","Bedroom 3","Bedroom 4","Bedroom 5","Bedroom 6",
+      "Loft","Garage","Shed","OutBuildings","General"
+    ];
+    const STOP_WORDS = new Set(["AND","THE","TO","OF","IN","A","OR","FOR","ON","WITH","BY","AT","FROM"]);
+
+    function updateTaskExtraLbl_() {
+      const asb = document.getElementById("tAsbestos").value || "Not Required";
+      const cause = document.getElementById("tCause").value || "";
+      const isRech = ["Accidental Damage","Wilful Damage","Tenant Neglect / Misuse","Unauthorised Alteration"].includes(cause);
+      const el = document.getElementById("tExtraLbl");
+      if (el) el.textContent = `Asbestos & Cause · ${asb}${isRech ? " · Recharge" : ""}`;
+    }
+
     function openTaskModal(taskId) {
       const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
       if (!p) return;
@@ -1799,22 +1850,25 @@
       document.getElementById("taskModalTitle").textContent = existing ? "Edit Repair Task" : "Add Repair Task";
       document.getElementById("delTaskBtn").style.display = existing ? "inline-block" : "none";
       document.getElementById("tRelSorSection").style.display = (existing && existing.ParentTaskID) ? "none" : "block";
+      ["tExtraAcc","tRelSorAcc","tMatAcc"].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = "none"; });
 
-      // Populate Trade filter & datalists
       const trades = [...new Set(appData.sors.map(s => String(s.Trade || "").trim()).filter(Boolean))].sort();
-      document.getElementById("tTrade").innerHTML = `<option value="">All Trades</option>` + trades.map(tr => `<option value="${tr}">${tr}</option>`).join("");
+      document.getElementById("tTrade").innerHTML = `<option value="">— Select Trade —</option>` + trades.map(tr => `<option value="${tr}">${tr}</option>`).join("");
+
+      const rooms = [...new Set([...STANDARD_ROOMS, ...(existing?.Location ? [existing.Location] : [])])];
+      document.getElementById("tLoc").innerHTML = `<option value="">— Select Room —</option>` + rooms.map(r => `<option value="${r}">${r}</option>`).join("");
+
       document.getElementById("allSorDatalist").innerHTML = appData.sors.map(s => `<option value="${s.SORKey}">${s.Trade || ""} — ${s.SORDesc || ""}</option>`).join("");
       document.getElementById("allMatDatalist").innerHTML = appData.matCatalog.map(m => `<option value="${m.MaterialID}">${m.MaterialLabel || m.MaterialName || m.MaterialID}</option>`).join("");
 
       document.getElementById("tLoc").value = existing ? (existing.Location || "") : "";
       document.getElementById("tTrade").value = existing ? (existing.Trade || "") : "";
-      document.getElementById("tSorSearch").value = "";
       document.getElementById("tDesc").value = existing ? (existing.TaskDescription || "") : "";
       document.getElementById("tQty").value = existing ? (Number(existing.Qty) || 1) : 1;
       document.getElementById("tAsbestos").value = existing ? (existing.AsbestosStatus || "Not Required") : "Not Required";
       document.getElementById("tCause").value = existing ? (existing.DamageCause || "Fair Wear & Tear") : "Fair Wear & Tear";
+      updateTaskExtraLbl_();
 
-      // Pre-load existing TaskMaterials if editing
       if (existing) {
         const exMats = appData.materials.filter(m => String(m.TaskID) === String(existing.TaskID));
         taskForm.matPicks = exMats.map(m => ({
@@ -1827,7 +1881,7 @@
       renderSorSearchResults();
       if (taskForm.sorKey) selectSorKey(taskForm.sorKey, true);
       else {
-        document.getElementById("tPickedSorInfo").textContent = "";
+        recalcTaskTotals(true);
         renderRelatedAndMaterials_();
       }
       document.getElementById("taskModalBg").style.display = "flex";
@@ -1835,48 +1889,73 @@
 
     function renderSorSearchResults() {
       const trFilter = document.getElementById("tTrade").value;
-      const q = document.getElementById("tSorSearch").value.trim().toLowerCase();
-      const words = q.split(/\s+/).filter(Boolean);
+      const rawDesc = document.getElementById("tDesc").value.replace(/\s*\(Part\s*\d+\/\d+\)\s*$/i, "").trim();
+      const descUp = rawDesc.toUpperCase();
+      const qty = Number(document.getElementById("tQty").value) || 0;
       const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
+      const lbl = document.getElementById("tSorLabel");
+      const sel = document.getElementById("tSorSelect");
+
+      if (!rawDesc || qty <= 0) {
+        lbl.textContent = "Main SOR — Add Description & Qty";
+        const cur = taskForm.sorKey ? appData.sors.find(x => String(x.SORKey) === taskForm.sorKey) : null;
+        sel.innerHTML = `<option value="">— Type description & qty first —</option>` +
+          (cur ? `<option value="${cur.SORKey}" selected>${getPrintedSorCode_(cur, p?.Section)} — ${cur.SORDesc || ""}</option>` : "");
+        return;
+      }
+
+      const words = descUp.replace(/[.,/\\-]+/g, " ").split(/\s+/).filter(w => w.length > 1 && !STOP_WORDS.has(w));
+      const hasCeil = descUp.includes("CEILING");
+      const hasWall = descUp.includes("WALL");
 
       const matches = appData.sors.filter(s => {
         if (String(s.IsActive || "").toUpperCase() === "FALSE") return false;
+        const minQ = s.MinQty !== "" && s.MinQty != null ? Number(s.MinQty) : null;
+        const maxQ = s.MaxQty !== "" && s.MaxQty != null ? Number(s.MaxQty) : null;
+        if (minQ != null && !isNaN(minQ) && qty < minQ) return false;
+        if (maxQ != null && !isNaN(maxQ) && qty > maxQ) return false;
+        if (String(s.SORKey) === taskForm.sorKey) return true;
         if (trFilter && String(s.Trade || "").trim() !== trFilter) return false;
-        if (!words.length) return true;
-        const hay = `${s.SORKey || ""} ${s.RMCode || ""} ${s.VoidCode || ""} ${s.Trade || ""} ${s.SORDesc || ""} ${s.SearchKeywords || ""}`.toLowerCase();
-        return words.every(w => hay.includes(w));
-      }).slice(0, 35);
 
-      document.getElementById("tSorResults").innerHTML = matches.length
-        ? matches.map(s => {
+        const hay = `${s.SORKey || ""} ${s.RMCode || ""} ${s.VoidCode || ""} ${s.SORDesc || ""} ${s.SearchKeywords || ""}`.toUpperCase();
+        if (hasCeil && !hasWall && !hay.includes("CEILING")) return false;
+        if (hasWall && !hasCeil && !hay.includes("WALL")) return false;
+        if (hay.includes(descUp)) return true;
+        if (!words.length) return true;
+        const hits = words.filter(w => hay.includes(w)).length;
+        return words.length === 1 ? hits >= 1 : hits >= 2;
+      });
+
+      lbl.textContent = matches.length ? `Main SOR — Found ${matches.length}` : "Main SOR — Not Found";
+      sel.innerHTML = `<option value="">${matches.length ? `— Select SOR (${matches.length} found) —` : "— No matching SOR found —"}</option>` +
+        matches.map(s => {
           const code = getPrintedSorCode_(s, p?.Section);
-          const picked = String(s.SORKey) === taskForm.sorKey ? "picked" : "";
-          return `<div class="sor-opt ${picked}" onclick="selectSorKey('${s.SORKey}', false)">
-            <b>${code}</b> (${s.Trade || ""}) — ${s.SORDesc || ""}
-            <span class="muted">[£${Number(s.RechargeCost || 0).toFixed(2)} / ${s.UOM || "NO"} · ${s.TimeMins || 60}m]</span>
-          </div>`;
-        }).join("")
-        : `<div class="muted" style="padding:8px;">No matching SORs found.</div>`;
+          const picked = String(s.SORKey) === taskForm.sorKey ? "selected" : "";
+          return `<option value="${s.SORKey}" ${picked}>${code} — ${s.SORDesc || ""} [${s.UOM || "NO"} · £${Number(s.RechargeCost || 0).toFixed(2)}]</option>`;
+        }).join("");
     }
 
     function selectSorKey(key, keepExistingDesc) {
+      if (!key) {
+        taskForm.sorKey = "";
+        document.getElementById("tUomLbl").textContent = "";
+        recalcTaskTotals(true);
+        renderRelatedAndMaterials_();
+        return;
+      }
       const s = appData.sors.find(x => String(x.SORKey).toUpperCase() === String(key).toUpperCase());
       if (!s) return;
-      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
       taskForm.sorKey = String(s.SORKey);
 
-      if (!keepExistingDesc) {
-        if (!document.getElementById("tDesc").value.trim()) document.getElementById("tDesc").value = s.SORDesc || "";
-        if (!document.getElementById("tTrade").value) document.getElementById("tTrade").value = s.Trade || "";
-        const minQ = Number(s.MinQty) || 0;
-        if (minQ > 0 && Number(document.getElementById("tQty").value) < minQ) document.getElementById("tQty").value = minQ;
+      if (!keepExistingDesc && !document.getElementById("tDesc").value.trim()) {
+        document.getElementById("tDesc").value = s.SORDesc || "";
+      }
+      if (!document.getElementById("tTrade").value && s.Trade) {
+        document.getElementById("tTrade").value = s.Trade;
       }
 
-      const code = getPrintedSorCode_(s, p?.Section);
-      document.getElementById("tPickedSorInfo").textContent = `Selected: ${code} — ${s.SORDesc || ""}`;
-      document.getElementById("tUomLbl").textContent = `(${s.UOM || "NO"}${s.MinQty || s.MaxQty ? ` · Min ${s.MinQty || 0} / Max ${s.MaxQty || "∞"}` : ""})`;
+      document.getElementById("tUomLbl").textContent = `(${s.UOM || "NO"}${s.MinQty || s.MaxQty ? ` · ${s.MinQty || 0}–${s.MaxQty || "∞"}` : ""})`;
 
-      // Load suggested materials from SORs[RelatedMaterials]
       const relMatIds = String(s.RelatedMaterials || "").split(",").map(x => x.trim()).filter(Boolean);
       relMatIds.forEach(mid => {
         if (!taskForm.matPicks.some(x => x.matId === mid)) {
@@ -1884,19 +1963,22 @@
         }
       });
 
-      renderSorSearchResults();
-      recalcTaskTotals();
+      recalcTaskTotals(true);
       renderRelatedAndMaterials_();
     }
 
-    function recalcTaskTotals() {
+    function recalcTaskTotals(skipSorRefresh) {
+      if (!skipSorRefresh) renderSorSearchResults();
       const s = appData.sors.find(x => String(x.SORKey) === taskForm.sorKey);
+      const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
       const qty = Number(document.getElementById("tQty").value) || 1;
       const cost = s ? (Number(s.RechargeCost) || 0) * qty : 0;
       const mins = s ? (Number(s.TimeMins) || 60) * qty : 60 * qty;
-      document.getElementById("tTotalsBox").textContent = `£${cost.toFixed(2)} • ${(mins / 60).toFixed(1)}h (${mins}m)`;
+      const code = s ? getPrintedSorCode_(s, p?.Section) : "";
+      document.getElementById("tTotalsBox").textContent = `${code ? code + " · " : ""}£${cost.toFixed(2)} • ${(mins / 60).toFixed(1)}h (${mins}m)`;
       renderRelatedAndMaterials_();
     }
+
 
     function renderRelatedAndMaterials_() {
       const s = appData.sors.find(x => String(x.SORKey) === taskForm.sorKey);

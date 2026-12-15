@@ -1,4 +1,4 @@
-const CACHE_NAME = "ia-shell-v1";
+const CACHE_NAME = "ia-shell-v4";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

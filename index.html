@@ -1894,8 +1894,12 @@
     async function generateAiSummary() {
       const btn = document.getElementById("aiSumBtn");
       const box = document.getElementById("summaryTextBox");
-      const keyRow = (appData.settings || []).find(r => String(r.Key || "").trim().toLowerCase() === "geminiapikey");
-      const apiKey = String(keyRow?.Value || "").trim();
+            const keyRow = (appData.settings || []).find(r => {
+        const k = String(r.Key || r.SettingKey || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+        return k === "geminiapikey";
+      });
+      const apiKey = String(keyRow?.Value || keyRow?.SettingValue || "").trim();
+
       if (!apiKey) { showToast_("Add GeminiApiKey to AppSettings in InspectionAssistantConfig.xlsx & Refresh Catalogs", "warn"); return; }
 
       try {

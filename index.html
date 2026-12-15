@@ -718,10 +718,12 @@
     <div class="modal" style="max-width:520px;">
       <h3>Inspection Summary</h3>
       <div id="summaryTextBox" class="sum-box"></div>
-      <div class="modal-actions">
+            <div class="modal-actions">
         <button class="btn btn-sec" onclick="closeModal('summaryModalBg')">Close</button>
+        <button id="aiSumBtn" class="btn btn-amb" onclick="generateAiSummary()">✨ AI Summary</button>
         <button class="btn btn-pri" onclick="copyInspectionSummary()">Copy Summary</button>
       </div>
+
     </div>
   </div>
 
@@ -788,7 +790,21 @@
             <option value="Unauthorised Alteration">Unauthorised Alteration (Recharge)</option>
           </select>
         </div>
+        <div class="field-grp" style="margin-top:10px;margin-bottom:0;">
+          <label>HHSRS Hazard</label>
+          <select id="tHhsrs">
+            <option value="">None</option>
+            <option value="Cat 1 - Damp & Mould">Cat 1 - Damp &amp; Mould</option>
+            <option value="Cat 1 - Excess Cold">Cat 1 - Excess Cold</option>
+            <option value="Cat 1 - Electrical">Cat 1 - Electrical</option>
+            <option value="Cat 1 - Fire">Cat 1 - Fire</option>
+            <option value="Cat 1 - Falls">Cat 1 - Falls</option>
+            <option value="Cat 1 - Structural">Cat 1 - Structural</option>
+            <option value="Cat 2 - General">Cat 2 - General</option>
+          </select>
+        </div>
       </div>
+
 
       <div id="tRelSorSection">
         <button type="button" class="acc-btn" onclick="toggleAcc('tRelSorAcc',this)"><span id="tRelSorLbl">Related SORs (0)</span><span>▼</span></button>
@@ -937,8 +953,9 @@
       if (includeStatic) {
         await idbSet_("staticCache", {
           sors: appData.sors, matCatalog: appData.matCatalog, checklist: appData.checklist,
-          users: appData.users, savedAt: Date.now()
+          users: appData.users, settings: appData.settings || [], savedAt: Date.now()
         });
+
       }
       await idbSet_("outbox", outbox);
       updateSyncBadge_();
@@ -1281,7 +1298,8 @@
           readTable(FILES.config, "Users", true),
           readTable(FILES.static, "SORs", true),
           readTable(FILES.static, "MaterialCatalog", true),
-          readTable(FILES.static, "CheckList", true)
+          readTable(FILES.static, "CheckList", true),
+          readTable(FILES.config, "AppSettings", true)
         ] : [];
 
         const results = await Promise.all([...liveReqs, ...staticReqs]);
@@ -1290,10 +1308,14 @@
         const sors = needStatic ? results[6] : (staticCache?.sors || appData.sors || []);
         const matCatalog = needStatic ? results[7] : (staticCache?.matCatalog || appData.matCatalog || []);
         const checklist = needStatic ? results[8] : (staticCache?.checklist || appData.checklist || []);
+        const settings = needStatic ? results[9] : (staticCache?.settings || appData.settings || []);
 
-        appData = { users, properties, tasks, materials, responses, pool, sors, matCatalog, checklist };
         const matched = users.find(u => String(u.Email || "").toLowerCase() === email);
+        if (users.length && !matched) throw new Error(`Access denied: ${email} is not in Users table.`);
+
+        appData = { users, properties, tasks, materials, responses, pool, sors, matCatalog, checklist, settings };
         appData.user = matched || { Email: email, DisplayName: email, Role: "Admin" };
+
         document.getElementById("userLabel").textContent = `${appData.user.DisplayName || email} (${appData.user.Role || "Admin"})`;
 
         await saveCachesToIdb_(needStatic);
@@ -1328,7 +1350,8 @@
             materials: live?.materials || [], responses: live?.responses || [], pool: live?.pool || [],
             sors: stat?.sors || [], matCatalog: stat?.matCatalog || [],
             checklist: stat?.checklist || [], users: stat?.users || [],
-            user: live?.user || null
+            settings: stat?.settings || [], user: live?.user || null
+
           };
           if (appData.user || msalInstance.getAllAccounts().length) {
             document.getElementById("loginBtn").style.display = "none";
@@ -1374,7 +1397,8 @@
         el.innerHTML = "<p class='muted'>No properties found.</p>";
         return;
       }
-      el.innerHTML = appData.properties.map(p => {
+        const visibleProps = appData.properties.filter(p => String(p.AutoStatus || "") !== "Archived");
+        el.innerHTML = visibleProps.map(p => {
         const ref = p.InspectionRef || p.AID || p.PropertyID;
         const isTempRef = /^[A-Za-z]/.test(String(ref));
         const c = getPropChecks_(p);
@@ -1596,15 +1620,35 @@
     }
 
 
-    function renderAutoQueueView() {
-      const items = appData.properties.filter(p => String(p.AutoStatus || "Draft") !== "Draft");
+        function renderAutoQueueView() {
+      const items = appData.properties.filter(p => !["Draft", "Archived"].includes(String(p.AutoStatus || "Draft")));
       document.getElementById("autoQueueList").innerHTML = items.length
-        ? items.map(p => `<div class="p-card" onclick="openPropDetail('${p.PropertyID}')">
-            <span class="p-badge">${p.AutoStatus}</span> <b>${p.InspectionRef || p.PropertyID}</b>
-            <div class="muted" style="margin-top:4px;">${p.PortalJobRef || "Pending portal ref"} ${p.AutoError ? "· ⚠ " + p.AutoError : ""}</div>
+        ? items.map(p => `<div class="p-card" style="cursor:default;">
+            <div onclick="openPropDetail('${p.PropertyID}')" style="cursor:pointer;">
+              <span class="p-badge">${p.AutoStatus}</span> <b>${p.InspectionRef || p.PropertyID}</b>
+              <div class="muted" style="margin-top:4px;">${p.PortalJobRef || "Pending portal ref"} ${p.AutoError ? "· ⚠ " + p.AutoError : ""}</div>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:8px;">
+              <button class="btn btn-pri" style="padding:5px 10px;font-size:11px;" onclick="setPropAutoStatus('${p.PropertyID}','Ready')">Retry</button>
+              <button class="btn btn-sec" style="padding:5px 10px;font-size:11px;" onclick="setPropAutoStatus('${p.PropertyID}','Draft')">Reset Draft</button>
+              <button class="btn btn-amb" style="padding:5px 10px;font-size:11px;" onclick="setPropAutoStatus('${p.PropertyID}','Skipped')">Skip</button>
+            </div>
           </div>`).join("")
         : "<p class='muted'>No jobs in Auto Write-Up Queue yet.</p>";
     }
+
+    async function setPropAutoStatus(pid, nextStatus) {
+      const p = appData.properties.find(x => String(x.PropertyID) === String(pid));
+      if (!p) return;
+      p.AutoStatus = nextStatus;
+      const row = [...p._raw];
+      setColVal(row, p._headers, "AutoStatus", nextStatus);
+      if (nextStatus === "Ready" || nextStatus === "Draft") setColVal(row, p._headers, "AutoError", "");
+      await patchTableRow(FILES.main, "PropertyProfile", p._rowIndex, row);
+      renderAutoQueueView();
+      showToast_(`Status set to ${nextStatus}`, "ok");
+    }
+
 
     function renderAsbestosView() {
       const items = appData.tasks.filter(t => ["check required", "cleared"].includes(String(t.AsbestosStatus || "").toLowerCase()));
@@ -1617,14 +1661,46 @@
         : "<p class='muted'>No asbestos checks logged.</p>";
     }
 
-    function renderSettingsView() {
+        function renderSettingsView() {
       const u = appData.user || {};
+      const splitOn = /^(TRUE|YES|Y|1)$/i.test(String(u.AutoSplit8h ?? "TRUE"));
+      const doneCount = appData.properties.filter(p => String(p.AutoStatus || "") === "Completed").length;
       document.getElementById("settingsPanel").innerHTML = `<div class="p-card" style="cursor:default;">
-        <div><b>${u.DisplayName || u.Email || "Signed In"}</b> (${u.Role || "Admin"})</div>
-        <div class="muted" style="margin:6px 0 12px;">Queued offline edits: ${outbox.length}</div>
-        <button class="btn btn-sec" onclick="refreshCatalogs()">↻ Refresh Catalogs</button>
+        <div style="margin-bottom:10px;"><b>${u.DisplayName || u.Email || "Signed In"}</b> (${u.Role || "Admin"})</div>
+        <label class="sw-row"><span>Auto-Split Tasks &gt; 8h</span><input type="checkbox" ${splitOn ? "checked" : ""} onchange="toggleAutoSplitSetting(this.checked)"></label>
+        <div class="muted" style="margin:8px 0 12px;">Queued offline edits: ${outbox.length}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sec" onclick="refreshCatalogs()">↻ Refresh Catalogs</button>
+          <button class="btn btn-amb" onclick="archiveCompletedJobs()" ${doneCount ? "" : "disabled"}>Archive Completed (${doneCount})</button>
+        </div>
       </div>`;
     }
+
+    async function toggleAutoSplitSetting(on) {
+      if (!appData.user) return;
+      appData.user.AutoSplit8h = on ? "TRUE" : "FALSE";
+      if (appData.user._rowIndex != null && appData.user._raw) {
+        const row = [...appData.user._raw];
+        setColVal(row, appData.user._headers, "AutoSplit8h", appData.user.AutoSplit8h);
+        await patchTableRow(FILES.config, "Users", appData.user._rowIndex, row);
+      }
+      await saveCachesToIdb_(true);
+      showToast_(`Auto-Split ${on ? "ON" : "OFF"}`, "ok");
+    }
+
+    async function archiveCompletedJobs() {
+      const done = appData.properties.filter(p => String(p.AutoStatus || "") === "Completed");
+      if (!done.length || !confirm(`Archive ${done.length} completed job(s)?`)) return;
+      for (const p of done) {
+        p.AutoStatus = "Archived";
+        const row = [...p._raw];
+        setColVal(row, p._headers, "AutoStatus", "Archived");
+        await patchTableRow(FILES.main, "PropertyProfile", p._rowIndex, row);
+      }
+      renderSettingsView();
+      showToast_(`Archived ${done.length} job(s)`, "ok");
+    }
+
 
     function onJobFormChange() {
       const sec = document.getElementById("jSection").value;
@@ -1691,7 +1767,7 @@
 
         const fields = {
           InspectionRef: ref,
-          Address: addr,
+          Address: "",
           Section: sec,
           InspectionType: typ,
           PropertyType: document.getElementById("jPropType").value,
@@ -1802,11 +1878,50 @@
       document.getElementById("summaryModalBg").style.display = "flex";
     }
 
-    function copyInspectionSummary() {
+        function copyInspectionSummary() {
       const txt = document.getElementById("summaryTextBox").textContent;
       navigator.clipboard?.writeText(txt);
       showToast_("✓ Summary copied to clipboard", "ok");
     }
+
+    function redactPii_(txt) {
+      return String(txt || "")
+        .replace(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/gi, "[POSTCODE]")
+        .replace(/\b[\w.%+-]+@[\w.-]+\.[A-Z]{2,}\b/gi, "[EMAIL]")
+        .replace(/\b(?:\+?44\s?7\d{3}|\(?0\d{3,4}\)?)\s?\d{3}\s?\d{3,4}\b/g, "[PHONE]");
+    }
+
+    async function generateAiSummary() {
+      const btn = document.getElementById("aiSumBtn");
+      const box = document.getElementById("summaryTextBox");
+      const keyRow = (appData.settings || []).find(r => String(r.Key || "").trim().toLowerCase() === "geminiapikey");
+      const apiKey = String(keyRow?.Value || "").trim();
+      if (!apiKey) { showToast_("Add GeminiApiKey to AppSettings in InspectionAssistantConfig.xlsx & Refresh Catalogs", "warn"); return; }
+
+      try {
+        btn.disabled = true;
+        btn.textContent = "Generating...";
+        const safeText = redactPii_(box.textContent);
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: "Rewrite this housing repair inspection summary into a clear, concise professional handover note grouped by room. Keep all SOR codes, quantities, and Asbestos warnings. Do not invent facts:\n\n" + safeText }] }]
+          })
+        });
+        const data = await res.json();
+        const out = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!out) throw new Error(data?.error?.message || "No response from Gemini");
+        box.textContent = out.trim();
+        showToast_("✓ AI Summary ready", "ok");
+      } catch (e) {
+        showToast_("AI Error: " + e.message, "warn");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ AI Summary";
+      }
+    }
+
 
     /* ================= ADD / EDIT REPAIR TASK + SOR & MATERIAL ENGINE ================= */
     let taskForm = { editTaskId: null, sorKey: "", relSors: [], matPicks: [] };
@@ -1866,8 +1981,10 @@
       document.getElementById("tDesc").value = existing ? (existing.TaskDescription || "") : "";
       document.getElementById("tQty").value = existing ? (Number(existing.Qty) || 1) : 1;
       document.getElementById("tAsbestos").value = existing ? (existing.AsbestosStatus || "Not Required") : "Not Required";
-      document.getElementById("tCause").value = existing ? (existing.DamageCause || "Fair Wear & Tear") : "Fair Wear & Tear";
+            document.getElementById("tCause").value = existing ? (existing.DamageCause || "Fair Wear & Tear") : "Fair Wear & Tear";
+      document.getElementById("tHhsrs").value = existing ? (existing.HHSRSCategory || "") : "";
       updateTaskExtraLbl_();
+
 
       if (existing) {
         const exMats = appData.materials.filter(m => String(m.TaskID) === String(existing.TaskID));
@@ -2109,6 +2226,7 @@
           setColVal(r, tHeaders, "DryDelayDays", dry);
           setColVal(r, tHeaders, "WorkStage", stg);
           setColVal(r, tHeaders, "AsbestosStatus", asb);
+          setColVal(r, tHeaders, "HHSRSCategory", document.getElementById("tHhsrs")?.value || "");
           setColVal(r, tHeaders, "DamageCause", cause);
           setColVal(r, tHeaders, "IsRechargeable", isRech ? "Yes" : "No");
           setColVal(r, tHeaders, "InspectionType", p?.InspectionType || "Partial");
@@ -2255,23 +2373,28 @@
           const cat = appData.matCatalog.find(c => String(c.MaterialID) === mid);
           const t = appData.tasks.find(x => String(x.TaskID) === String(m.TaskID));
           const lbl = cat ? (cat.MaterialLabel || cat.MaterialName || mid) : mid;
-          const isOrder = String(m.SupplyMethod || "Order").toLowerCase() !== "van stock";
+                    const sup = String(m.SupplyMethod || "Order");
+          const isVan = sup.toLowerCase() === "van stock";
           return `<div class="mat-row-edit">
             <div><b>${lbl}</b> (${m.OrderQty || 1} ${m.OrderUOM || ""})<div class="muted">${t ? t.Location + " · " + t.Trade : ""}</div></div>
-            <button class="btn ${isOrder ? "btn-pri" : "btn-sec"}" style="padding:4px 9px;font-size:11px;" onclick="toggleMaterialSupply('${m.TaskMaterialID}')">
-              ${isOrder ? "Order" : "Van Stock"}
+            <button class="btn ${isVan ? "btn-sec" : "btn-pri"}" style="padding:4px 9px;font-size:11px;" onclick="toggleMaterialSupply('${m.TaskMaterialID}')">
+              ${sup}
             </button>
           </div>`;
+
         }).join("")
         : `<span class="muted">No material lines logged for this job.</span>`;
 
       document.getElementById("jobMatsModalBg").style.display = "flex";
     }
 
-    async function toggleMaterialSupply(tmId) {
+        async function toggleMaterialSupply(tmId) {
       const m = appData.materials.find(x => String(x.TaskMaterialID) === String(tmId));
       if (!m) return;
-      const next = String(m.SupplyMethod || "Order").toLowerCase() === "van stock" ? "Order" : "Van Stock";
+      const modes = ["Delivery", "Collection", "Order", "Van Stock"];
+      const curIdx = modes.findIndex(x => x.toLowerCase() === String(m.SupplyMethod || "Order").toLowerCase());
+      const next = modes[(curIdx + 1) % modes.length];
+
       m.SupplyMethod = next;
       const row = [...m._raw];
       setColVal(row, m._headers, "SupplyMethod", next);

@@ -200,6 +200,45 @@
     .conflict-list { background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:8px 10px; font-size:12px; color:#991b1b; margin-bottom:10px; max-height:220px; overflow-y:auto; }
     .conflict-list li { margin-bottom:5px; }
 
+    /* Bottom Nav Bar */
+    .bottom-nav { position:fixed; bottom:0; left:0; right:0; z-index:45; background:#000; border-top:1px solid #27272a; display:flex; justify-content:space-around; padding:6px 4px calc(6px + env(safe-area-inset-bottom)); }
+    .bn-btn { flex:1; background:none; border:none; color:#9ca3af; font-size:10px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 2px; cursor:pointer; position:relative; }
+    .bn-btn span.ic { font-size:17px; line-height:1.1; }
+    .bn-btn.on { color:#60a5fa; }
+    .bn-badge { position:absolute; top:1px; right:18%; background:#d97706; color:#fff; font-size:9px; font-weight:800; padding:1px 5px; border-radius:999px; display:none; }
+
+    /* Compact Property Bar & App Forms */
+    .prop-act-bar { display:flex; gap:6px; align-items:center; margin-bottom:10px; flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; }
+    .prop-act-bar .btn { white-space:nowrap; min-height:38px; padding:7px 11px; }
+    .seg-group { display:flex; gap:4px; background:#f1f5f9; padding:3px; border-radius:9px; border:1px solid #e2e8f0; }
+    .seg-btn { flex:1; border:none; background:transparent; color:#475569; font-size:12px; font-weight:700; padding:9px 6px; border-radius:7px; cursor:pointer; }
+    .seg-btn.on { background:#111827; color:#fff; box-shadow:0 1px 2px rgba(0,0,0,.15); }
+    .sw-row { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; background:#f8fafc; border:1px solid #e5e7eb; border-radius:9px; margin-bottom:6px; font-size:13px; font-weight:600; cursor:pointer; }
+    .sw-row input[type="checkbox"] { width:42px; height:24px; accent-color:#2563eb; cursor:pointer; margin:0; }
+    .stepper { display:flex; align-items:center; gap:6px; }
+    .stepper button { width:44px; min-width:44px; height:44px; border:1px solid var(--border); background:#f3f4f6; color:#111827; border-radius:8px; font-size:18px; font-weight:700; cursor:pointer; }
+    .stepper input { text-align:center; font-weight:700; }
+    .acc-btn { width:100%; display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #cbd5e1; border-radius:9px; padding:10px 12px; font-size:12px; font-weight:700; color:#1e293b; cursor:pointer; margin-top:8px; }
+    .acc-body { padding:10px 2px 2px; display:none; }
+    .chk-room-hd { cursor:pointer; user-select:none; }
+    .chk-room-body.collapsed { display:none; }
+
+    @media (max-width:640px) {
+      .home-wrap { padding:10px; }
+      .topbar { position:static; }
+      .top-panel-body { flex-direction:column; height:auto !important; max-height:62vh; overflow-y:auto; }
+      .sorter-wrap, .bookings-box { flex:none; min-width:0; width:100%; height:auto; max-height:260px; }
+      .panel-resizer { display:none; }
+      .day-col-hd, .day-col { position:sticky; left:0; z-index:12; width:112px; min-width:112px; box-shadow:2px 0 4px rgba(0,0,0,.06); }
+      .day-col-hd { z-index:16; }
+      .modal-bg { align-items:flex-end; padding:0; }
+      .modal { max-width:100% !important; max-height:88vh; border-radius:16px 16px 0 0; padding:16px 14px calc(18px + env(safe-area-inset-bottom)); }
+      .form-grid { grid-template-columns:1fr; gap:8px; }
+      .modal input:not([type="checkbox"]), .modal select, .modal .btn, .c-btn { min-height:44px; border-radius:9px; }
+      .modal-actions { justify-content:stretch; }
+      .modal-actions .btn { flex:1; }
+    }
+
     @media print { .topbar-tools, .top-panel, .panel-resizer, .prog-tools, .tray, .hint, .footer, #addDayBtn, .day-btns { display:none !important; } body { padding-bottom:0; background:#fff; } .grid { min-width:0; } }
   </style>
 </head>
@@ -229,16 +268,16 @@
       </div>
 
       <div id="propDetailView" style="display:none;">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
-          <button class="btn btn-sec" onclick="showPropList()">← Back</button>
+        <div class="prop-act-bar">
+          <button class="btn btn-sec" onclick="showPropList()">←</button>
+          <button id="addTaskBtn" class="btn btn-pri" onclick="openTaskModal(null)">+ Task</button>
           <button id="openChkBtn" class="btn btn-pri" style="display:none;" onclick="openChecklistView()">Checklist</button>
-          <button id="addTaskBtn" class="btn btn-pri" onclick="openTaskModal(null)">+ Add Task</button>
-          <button class="btn btn-sec" onclick="openJobMaterialsModal()">Materials</button>
-          <button id="openProgBtn" class="btn btn-pri" onclick="openWorkProgram()">Work Program</button>
-          <button id="markReadyBtn" class="btn btn-grn" onclick="toggleJobLock()">Mark Ready</button>
+          <button id="openProgBtn" class="btn btn-sec" onclick="openWorkProgram()">Program</button>
+          <button id="markReadyBtn" class="btn btn-grn" onclick="toggleJobLock()">Ready</button>
           <div class="menu-wrap">
             <button class="btn btn-sec" onclick="togglePropMenu(event)" style="padding:8px 12px;">⋮</button>
             <div id="propMenuDrop" class="menu-drop">
+              <button onclick="closePropMenu();openJobMaterialsModal()">🧱 Job Materials</button>
               <button onclick="closePropMenu();openJobModal(true)">✏️ Edit Job Details</button>
               <button onclick="closePropMenu();openSummaryModal()">📋 Inspection Summary</button>
               <button onclick="closePropMenu();openWorkProgram();setTimeout(openPdfModal,100)">📄 Schedule PDF</button>
@@ -257,12 +296,35 @@
           <button class="btn btn-sec" onclick="closeChecklistView()">← Property</button>
           <div id="chkProgressLbl" style="font-weight:700;font-size:13px;">Checklist</div>
           <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;cursor:pointer;">
-            <input id="hideDoneChk" type="checkbox" style="width:auto;" onchange="renderChecklistRooms()"> Hide Completed
+            <input id="hideDoneChk" type="checkbox" style="width:auto;" onchange="renderChecklistRooms()"> Hide Done
           </label>
         </div>
         <div id="checklistRooms"></div>
       </div>
+
+      <div id="autoQueueView" style="display:none;">
+        <h3 style="margin:0 0 10px;">Auto Write-Up Queue</h3>
+        <div id="autoQueueList"></div>
+      </div>
+
+      <div id="asbestosView" style="display:none;">
+        <h3 style="margin:0 0 10px;">Asbestos Checks</h3>
+        <div id="asbestosList"></div>
+      </div>
+
+      <div id="settingsView" style="display:none;">
+        <h3 style="margin:0 0 10px;">Settings</h3>
+        <div id="settingsPanel"></div>
+      </div>
     </div>
+
+    <nav id="bottomNav" class="bottom-nav" style="display:none;">
+      <button class="bn-btn on" data-tab="props" onclick="switchMainTab('props')"><span class="ic">🏠</span>Jobs</button>
+      <button class="bn-btn" data-tab="queue" onclick="switchMainTab('queue')"><span class="ic">⚙️</span>Queue</button>
+      <button class="bn-btn" data-tab="asbestos" onclick="switchMainTab('asbestos')"><span class="ic">☣️</span>Asbestos</button>
+      <button class="bn-btn" data-tab="settings" onclick="switchMainTab('settings')"><span class="ic">👤</span>Settings</button>
+      <button class="bn-btn" onclick="syncNow()"><span class="ic">🔄</span>Sync<span id="navSyncBadge" class="bn-badge">0</span></button>
+    </nav>
   </div>
 
   <!-- WORK PROGRAM SCREEN (Exact WorkSchedule.html) -->
@@ -521,66 +583,90 @@
   </div>
 
   <!-- NEW / EDIT JOB MODAL -->
+  <!-- NEW / EDIT JOB MODAL -->
   <div id="jobModalBg" class="modal-bg" onclick="if(event.target===this)closeModal('jobModalBg')">
     <div class="modal" style="max-width:500px;">
       <h3 id="jobModalTitle">New Job</h3>
-      <div class="form-grid">
-        <div>
-          <label>Inspection Ref (Auto or Numeric)</label>
-          <input id="jRef" type="text" placeholder="e.g. RB141201 or 123456">
-        </div>
-        <div>
-          <label>Section *</label>
-          <select id="jSection" onchange="onJobFormChange()">
-            <option value="Maintenance">Maintenance</option>
-            <option value="Void">Void</option>
-            <option value="Disrepair">Disrepair</option>
-          </select>
-        </div>
-        <div>
-          <label>Inspection Type *</label>
-          <select id="jType" onchange="onJobFormChange()">
-            <option value="Partial">Partial (Single Repairs)</option>
-            <option value="Full">Full Inspection</option>
-          </select>
-        </div>
-        <div>
-          <label>Property Type</label>
-          <select id="jPropType">
-            <option value="">— Select —</option>
-            <option value="House">House</option>
-            <option value="Flat">Flat</option>
-            <option value="Bungalow">Bungalow</option>
-            <option value="Maisonette">Maisonette</option>
-          </select>
+      <div style="margin-bottom:10px;">
+        <label>Inspection Ref (Auto or Numeric)</label>
+        <input id="jRef" type="text" placeholder="e.g. RB141201 or 123456">
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label>Section *</label>
+        <select id="jSection" style="display:none;" onchange="onJobFormChange()">
+          <option value="Maintenance">Maintenance</option>
+          <option value="Void">Void</option>
+          <option value="Disrepair">Disrepair</option>
+        </select>
+        <div class="seg-group">
+          <button type="button" class="seg-btn" data-seg="jSection" data-val="Maintenance" onclick="setSeg('jSection','Maintenance',onJobFormChange)">Maintenance</button>
+          <button type="button" class="seg-btn" data-seg="jSection" data-val="Void" onclick="setSeg('jSection','Void',onJobFormChange)">Void</button>
+          <button type="button" class="seg-btn" data-seg="jSection" data-val="Disrepair" onclick="setSeg('jSection','Disrepair',onJobFormChange)">Disrepair</button>
         </div>
       </div>
 
       <div style="margin-bottom:10px;">
-        <label>Address / Postcode (Optional — for Weather)</label>
-        <input id="jAddress" type="text" placeholder="e.g. NE10 8QT">
-      </div>
-
-      <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;font-weight:700;">
-        <label style="display:inline-flex;align-items:center;gap:5px;margin:0;"><input id="jPets" type="checkbox" style="width:auto;"> Has Pets</label>
-        <label style="display:inline-flex;align-items:center;gap:5px;margin:0;"><input id="jSchoolRun" type="checkbox" style="width:auto;"> Avoid School Run</label>
-        <label id="jPriWrap" style="display:inline-flex;align-items:center;gap:5px;margin:0;"><input id="jPri" type="checkbox" style="width:auto;"> PRI Completed *</label>
-      </div>
-
-      <div id="jRoomsWrap" style="display:none;border-top:1px solid #e5e7eb;padding-top:10px;margin-bottom:10px;">
-        <div style="font-size:11px;font-weight:700;color:#4b5563;margin-bottom:6px;">FULL INSPECTION ROOMS &amp; AREAS</div>
-        <div class="form-grid">
-          <div><label>Bedrooms</label><input id="jBeds" type="number" min="0" max="8" value="2"></div>
-          <div><label>Bathrooms</label><input id="jBaths" type="number" min="0" max="4" value="1"></div>
+        <label>Inspection Type *</label>
+        <select id="jType" style="display:none;" onchange="onJobFormChange()">
+          <option value="Partial">Partial</option>
+          <option value="Full">Full</option>
+        </select>
+        <div class="seg-group">
+          <button type="button" class="seg-btn" data-seg="jType" data-val="Partial" onclick="setSeg('jType','Partial',onJobFormChange)">Partial</button>
+          <button type="button" class="seg-btn" data-seg="jType" data-val="Full" onclick="setSeg('jType','Full',onJobFormChange)">Full Inspection</button>
         </div>
-        <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px;">
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jWC" type="checkbox" style="width:auto;"> Separate WC</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jFrontG" type="checkbox" style="width:auto;"> Front Garden</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jRearG" type="checkbox" style="width:auto;"> Rear Garden</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jShed" type="checkbox" style="width:auto;"> Shed</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jLoft" type="checkbox" style="width:auto;"> Loft</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jGarage" type="checkbox" style="width:auto;"> Garage</label>
-          <label style="display:inline-flex;align-items:center;gap:4px;"><input id="jOutB" type="checkbox" style="width:auto;"> OutBuildings</label>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label>Property Type</label>
+        <select id="jPropType">
+          <option value="">— Select —</option>
+          <option value="House">House</option>
+          <option value="Flat">Flat</option>
+          <option value="Bungalow">Bungalow</option>
+          <option value="Maisonette">Maisonette</option>
+        </select>
+      </div>
+
+      <input id="jAddress" type="hidden">
+
+      <label id="jPriWrap" class="sw-row"><span>PRI Completed *</span><input id="jPri" type="checkbox"></label>
+
+      <button type="button" class="acc-btn" onclick="toggleAcc('jFlagsAcc',this)"><span>Site Flags (Pets / School Run)</span><span>▼</span></button>
+      <div id="jFlagsAcc" class="acc-body">
+        <label class="sw-row"><span>Has Pets</span><input id="jPets" type="checkbox"></label>
+        <label class="sw-row"><span>Avoid School Run</span><input id="jSchoolRun" type="checkbox"></label>
+      </div>
+
+      <div id="jRoomsWrap" style="display:none;">
+        <button type="button" class="acc-btn" onclick="toggleAcc('jRoomsAcc',this)"><span>Rooms &amp; Areas</span><span>▼</span></button>
+        <div id="jRoomsAcc" class="acc-body" style="display:block;">
+          <div class="form-grid">
+            <div>
+              <label>Bedrooms</label>
+              <div class="stepper">
+                <button type="button" onclick="stepNum('jBeds',-1,0,6)">−</button>
+                <input id="jBeds" type="number" min="0" max="6" value="2">
+                <button type="button" onclick="stepNum('jBeds',1,0,6)">+</button>
+              </div>
+            </div>
+            <div>
+              <label>Bathrooms</label>
+              <div class="stepper">
+                <button type="button" onclick="stepNum('jBaths',-1,0,4)">−</button>
+                <input id="jBaths" type="number" min="0" max="4" value="1">
+                <button type="button" onclick="stepNum('jBaths',1,0,4)">+</button>
+              </div>
+            </div>
+          </div>
+          <label class="sw-row"><span>Separate WC</span><input id="jWC" type="checkbox"></label>
+          <label class="sw-row"><span>Front Garden</span><input id="jFrontG" type="checkbox"></label>
+          <label class="sw-row"><span>Rear Garden</span><input id="jRearG" type="checkbox"></label>
+          <label class="sw-row"><span>Shed</span><input id="jShed" type="checkbox"></label>
+          <label class="sw-row"><span>Loft</span><input id="jLoft" type="checkbox"></label>
+          <label class="sw-row"><span>Garage</span><input id="jGarage" type="checkbox"></label>
+          <label class="sw-row"><span>OutBuildings</span><input id="jOutB" type="checkbox"></label>
         </div>
       </div>
 
@@ -639,53 +725,68 @@
 
       <div class="form-grid">
         <div>
+          <div class="form-grid">
+        <div>
           <label>Quantity <span id="tUomLbl" class="muted"></span></label>
-          <input id="tQty" type="number" step="0.01" min="0.01" value="1" oninput="recalcTaskTotals()">
+          <div class="stepper">
+            <button type="button" onclick="stepNum('tQty',-1,0.01,999,recalcTaskTotals)">−</button>
+            <input id="tQty" type="number" step="0.01" min="0.01" value="1" oninput="recalcTaskTotals()">
+            <button type="button" onclick="stepNum('tQty',1,0.01,999,recalcTaskTotals)">+</button>
+          </div>
         </div>
         <div>
           <label>Totals (Auto)</label>
-          <div id="tTotalsBox" style="padding:7px 8px;background:#f8fafc;border:1px solid var(--border);border-radius:6px;font-size:12px;font-weight:700;">£0.00 • 0.0h</div>
-        </div>
-        <div>
-          <label>Asbestos Status</label>
-          <select id="tAsbestos">
-            <option value="Not Required">Not Required</option>
-            <option value="Check Required">Check Required</option>
-            <option value="Cleared">Cleared</option>
-          </select>
-        </div>
-        <div>
-          <label>Damage Cause</label>
-          <select id="tCause">
-            <option value="Fair Wear & Tear">Fair Wear &amp; Tear</option>
-            <option value="Weather / Storm">Weather / Storm</option>
-            <option value="Structural / Utility Fault">Structural / Utility Fault</option>
-            <option value="Third Party / Vandalism">Third Party / Vandalism</option>
-            <option value="Accidental Damage">Accidental Damage (Recharge)</option>
-            <option value="Wilful Damage">Wilful Damage (Recharge)</option>
-            <option value="Tenant Neglect / Misuse">Tenant Neglect / Misuse (Recharge)</option>
-            <option value="Unauthorised Alteration">Unauthorised Alteration (Recharge)</option>
-          </select>
+          <div id="tTotalsBox" style="min-height:44px;display:flex;align-items:center;padding:7px 10px;background:#f8fafc;border:1px solid var(--border);border-radius:9px;font-size:13px;font-weight:700;">£0.00 • 0.0h</div>
         </div>
       </div>
 
-      <!-- Related SORs (Only on New / Parent Tasks) -->
-      <div id="tRelSorSection" style="margin-bottom:10px;border-top:1px solid #e5e7eb;padding-top:8px;">
-        <label>Related SORs (Tick to spawn companion tasks)</label>
-        <div id="tRelSorTags" class="tag-grid"></div>
-        <div style="display:flex;gap:6px;margin-top:6px;">
-          <input id="tAddRelSorInp" list="allSorDatalist" placeholder="Add missing related SOR code..." style="font-size:12px;">
-          <button type="button" class="btn btn-sec" style="padding:5px 10px;font-size:11px;" onclick="appendMissingRelatedSor()">+ Link SOR</button>
+      <div style="margin-bottom:8px;">
+        <label>Asbestos Status</label>
+        <select id="tAsbestos" style="display:none;">
+          <option value="Not Required">Not Required</option>
+          <option value="Check Required">Check Required</option>
+          <option value="Cleared">Cleared</option>
+        </select>
+        <div class="seg-group">
+          <button type="button" class="seg-btn" data-seg="tAsbestos" data-val="Not Required" onclick="setSeg('tAsbestos','Not Required')">Not Req</button>
+          <button type="button" class="seg-btn" data-seg="tAsbestos" data-val="Check Required" onclick="setSeg('tAsbestos','Check Required')">Check Req</button>
+          <button type="button" class="seg-btn" data-seg="tAsbestos" data-val="Cleared" onclick="setSeg('tAsbestos','Cleared')">Cleared</button>
         </div>
       </div>
 
-      <!-- Suggested Materials Calculator -->
-      <div style="margin-bottom:10px;border-top:1px solid #e5e7eb;padding-top:8px;">
-        <label>Materials (Tick required &amp; choose Order / Van Stock)</label>
-        <div id="tMatTags"></div>
-        <div style="display:flex;gap:6px;margin-top:6px;">
-          <input id="tAddMatInp" list="allMatDatalist" placeholder="Add missing material ID..." style="font-size:12px;">
-          <button type="button" class="btn btn-sec" style="padding:5px 10px;font-size:11px;" onclick="appendMissingMaterial()">+ Link Material</button>
+      <button type="button" class="acc-btn" onclick="toggleAcc('tCauseAcc',this)"><span>Damage Cause &amp; Recharge</span><span>▼</span></button>
+      <div id="tCauseAcc" class="acc-body">
+        <select id="tCause">
+          <option value="Fair Wear & Tear">Fair Wear &amp; Tear</option>
+          <option value="Weather / Storm">Weather / Storm</option>
+          <option value="Structural / Utility Fault">Structural / Utility Fault</option>
+          <option value="Third Party / Vandalism">Third Party / Vandalism</option>
+          <option value="Accidental Damage">Accidental Damage (Recharge)</option>
+          <option value="Wilful Damage">Wilful Damage (Recharge)</option>
+          <option value="Tenant Neglect / Misuse">Tenant Neglect / Misuse (Recharge)</option>
+          <option value="Unauthorised Alteration">Unauthorised Alteration (Recharge)</option>
+        </select>
+      </div>
+
+      <div id="tRelSorSection">
+        <button type="button" class="acc-btn" onclick="toggleAcc('tRelSorAcc',this)"><span id="tRelSorLbl">Related SORs (0)</span><span>▼</span></button>
+        <div id="tRelSorAcc" class="acc-body">
+          <div id="tRelSorTags" class="tag-grid"></div>
+          <div style="display:flex;gap:6px;margin-top:8px;">
+            <input id="tAddRelSorInp" list="allSorDatalist" placeholder="Add missing related SOR code...">
+            <button type="button" class="btn btn-sec" onclick="appendMissingRelatedSor()">+ Link</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <button type="button" class="acc-btn" onclick="toggleAcc('tMatAcc',this)"><span id="tMatLbl">Materials (0)</span><span>▼</span></button>
+        <div id="tMatAcc" class="acc-body">
+          <div id="tMatTags"></div>
+          <div style="display:flex;gap:6px;margin-top:8px;">
+            <input id="tAddMatInp" list="allMatDatalist" placeholder="Add missing material ID...">
+            <button type="button" class="btn btn-sec" onclick="appendMissingMaterial()">+ Link</button>
+          </div>
         </div>
       </div>
 
@@ -820,12 +921,18 @@
       updateSyncBadge_();
     }
     function updateSyncBadge_() {
-      const btn = document.getElementById("syncBtn");
-      if (!btn) return;
       const n = outbox.length;
-      btn.textContent = isSyncing ? "Syncing..." : (n > 0 ? `Sync (${n})` : "Sync");
-      btn.className = n > 0 ? "btn btn-amb" : "btn btn-sec";
-      btn.disabled = isSyncing;
+      const btn = document.getElementById("syncBtn");
+      if (btn) {
+        btn.textContent = isSyncing ? "Syncing..." : (n > 0 ? `Sync (${n})` : "Sync");
+        btn.className = n > 0 ? "btn btn-amb" : "btn btn-sec";
+        btn.disabled = isSyncing;
+      }
+      const nb = document.getElementById("navSyncBadge");
+      if (nb) { nb.textContent = n; nb.style.display = n > 0 ? "inline-block" : "none"; }
+      const bnav = document.getElementById("bottomNav");
+      const loggedIn = document.getElementById("loginBtn")?.style.display === "none";
+      if (bnav) bnav.style.display = loggedIn ? "flex" : "none";
     }
 
     async function fetchWithTimeout_(url, opts = {}, timeoutMs = 10000, retries = 1) {
@@ -1294,7 +1401,7 @@
       document.getElementById("propStatusStrip").innerHTML =
         (c.isFull ? `<span class="st-pill ${c.checkDone ? "st-grn" : "st-red"}" onclick="openChecklistView()">Checklist: ${c.checkTxt}</span>` : "") +
         `<span class="st-pill ${c.grpDone ? "st-grn" : "st-red"}" onclick="openWorkProgram()">SOR Groups: ${c.grpDone ? "✓" : "⚠"}</span>` +
-        `<span class="st-pill ${c.matDone ? "st-grn" : "st-red"}">Materials: ${c.matCount}</span>` +
+        `<span class="st-pill ${c.matDone ? "st-grn" : "st-red"}" onclick="openJobMaterialsModal()">Materials: ${c.matCount}</span>` +
         `<span class="st-pill ${c.asbFlag ? "st-red" : "st-grn"}">Asbestos: ${c.asbFlag ? "Check Req" : "✓"}</span>` +
         `<span class="st-pill ${c.woDone ? "st-grn" : "st-red"}" onclick="openWorkProgram()">Work Program: ${p.ProgramStatus || (c.woDone ? "Set" : "Unset")}</span>`;
 
@@ -1416,11 +1523,80 @@
       return prefix + String(existing + 1).padStart(2, "0");
     }
 
+    function setSeg(selId, val, cb) {
+      const el = document.getElementById(selId);
+      if (el) el.value = val;
+      syncSegs_();
+      if (cb) cb();
+    }
+    function syncSegs_() {
+      document.querySelectorAll(".seg-btn[data-seg]").forEach(b => {
+        const el = document.getElementById(b.dataset.seg);
+        b.classList.toggle("on", !!el && el.value === b.dataset.val);
+      });
+    }
+    function stepNum(id, delta, min, max, cb) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const next = Math.max(min, Math.min(max, +(Number(el.value || 0) + delta).toFixed(2)));
+      el.value = next;
+      if (cb) cb();
+    }
+    function toggleAcc(id, btn) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const open = el.style.display === "block";
+      el.style.display = open ? "none" : "block";
+      const sp = btn?.querySelector("span:last-child");
+      if (sp) sp.textContent = open ? "▼" : "▲";
+    }
+
+    function switchMainTab(tab) {
+      ["propListView", "propDetailView", "checklistView", "autoQueueView", "asbestosView", "settingsView"]
+        .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = "none"; });
+      document.querySelectorAll(".bn-btn[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+      if (tab === "props") { document.getElementById("propListView").style.display = "block"; renderPropList(); }
+      else if (tab === "queue") { document.getElementById("autoQueueView").style.display = "block"; renderAutoQueueView(); }
+      else if (tab === "asbestos") { document.getElementById("asbestosView").style.display = "block"; renderAsbestosView(); }
+      else if (tab === "settings") { document.getElementById("settingsView").style.display = "block"; renderSettingsView(); }
+    }
+
+    function renderAutoQueueView() {
+      const items = appData.properties.filter(p => String(p.AutoStatus || "Draft") !== "Draft");
+      document.getElementById("autoQueueList").innerHTML = items.length
+        ? items.map(p => `<div class="p-card" onclick="openPropDetail('${p.PropertyID}')">
+            <span class="p-badge">${p.AutoStatus}</span> <b>${p.InspectionRef || p.PropertyID}</b>
+            <div class="muted" style="margin-top:4px;">${p.PortalJobRef || "Pending portal ref"} ${p.AutoError ? "· ⚠ " + p.AutoError : ""}</div>
+          </div>`).join("")
+        : "<p class='muted'>No jobs in Auto Write-Up Queue yet.</p>";
+    }
+
+    function renderAsbestosView() {
+      const items = appData.tasks.filter(t => ["check required", "cleared"].includes(String(t.AsbestosStatus || "").toLowerCase()));
+      document.getElementById("asbestosList").innerHTML = items.length
+        ? items.map(t => `<div class="p-card" onclick="openPropDetail('${t.PropertyID}')">
+            <span class="p-badge" style="background:${String(t.AsbestosStatus).toLowerCase()==='cleared'?'#dcfce7':'#fee2e2'};">${t.AsbestosStatus}</span>
+            <b>${t.Location || "Room"}</b> · ${t.Trade || ""}
+            <div class="muted" style="margin-top:4px;">${t.TaskDescription || ""}</div>
+          </div>`).join("")
+        : "<p class='muted'>No asbestos checks logged.</p>";
+    }
+
+    function renderSettingsView() {
+      const u = appData.user || {};
+      document.getElementById("settingsPanel").innerHTML = `<div class="p-card" style="cursor:default;">
+        <div><b>${u.DisplayName || u.Email || "Signed In"}</b> (${u.Role || "Admin"})</div>
+        <div class="muted" style="margin:6px 0 12px;">Queued offline edits: ${outbox.length}</div>
+        <button class="btn btn-sec" onclick="refreshCatalogs()">↻ Refresh Catalogs</button>
+      </div>`;
+    }
+
     function onJobFormChange() {
       const sec = document.getElementById("jSection").value;
       const typ = document.getElementById("jType").value;
-      document.getElementById("jPriWrap").style.display = (sec === "Maintenance" || sec === "Disrepair") ? "inline-flex" : "none";
+      document.getElementById("jPriWrap").style.display = (sec === "Maintenance" || sec === "Disrepair") ? "flex" : "none";
       document.getElementById("jRoomsWrap").style.display = typ === "Full" ? "block" : "none";
+      syncSegs_();
     }
 
     function openJobModal(isEdit) {
@@ -1747,7 +1923,7 @@
           const uom = cat?.OrderUOM || "NO";
           return `<div class="mat-row-edit">
             <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
-              <input type="checkbox" style="width:auto;" ${mp.checked ? "checked" : ""} onchange="taskForm.matPicks[${idx}].checked=this.checked">
+              <input type="checkbox" style="width:auto;" ${mp.checked ? "checked" : ""} onchange="taskForm.matPicks[${idx}].checked=this.checked;renderRelatedAndMaterials_()">
               <span><b>${lbl}</b> — ${ordQty} ${uom}</span>
             </label>
             <select style="width:auto;padding:3px 6px;font-size:11px;" onchange="taskForm.matPicks[${idx}].supply=this.value">
@@ -1757,6 +1933,12 @@
           </div>`;
         }).join("")
         : `<span class="muted">No materials linked yet.</span>`;
+
+      const rLbl = document.getElementById("tRelSorLbl");
+      if (rLbl) rLbl.textContent = `Related SORs (${taskForm.relSors.length}/${relIds.length})`;
+      const mLbl = document.getElementById("tMatLbl");
+      if (mLbl) mLbl.textContent = `Materials (${taskForm.matPicks.filter(x => x.checked).length}/${taskForm.matPicks.length})`;
+      syncSegs_();
     }
 
     function toggleRelSor(rk) {
@@ -2132,14 +2314,20 @@
         byRoom.get(loc).push(r);
       });
 
+      if (!window._openChkRooms) window._openChkRooms = new Set();
       let html = "";
       byRoom.forEach((list, loc) => {
         const rDone = list.filter(x => String(x.Result || "").trim() !== "").length;
         const visible = hideDone ? list.filter(x => !String(x.Result || "").trim() || String(x.Result) === "Fail") : list;
         if (!visible.length) return;
+        const isOpen = window._openChkRooms.has(loc);
+        const escLoc = loc.replace(/'/g, "\\'");
 
         html += `<div class="chk-room">
-          <div class="chk-room-hd"><span>${loc}</span><span>${rDone}/${list.length}</span></div>
+          <div class="chk-room-hd" onclick="if(window._openChkRooms.has('${escLoc}'))window._openChkRooms.delete('${escLoc}');else window._openChkRooms.add('${escLoc}');renderChecklistRooms();">
+            <span>${isOpen ? "▼ " : "▶ "}${loc}</span><span>${rDone}/${list.length}</span>
+          </div>
+          <div class="chk-room-body ${isOpen ? "" : "collapsed"}">
           ${visible.map(r => {
             const res = String(r.Result || "").trim();
             const label = r.ChecklistItem || r["Checklist Item"] || r.ChecklistItemID;
@@ -2158,6 +2346,7 @@
               </div>
             </div>`;
           }).join("")}
+          </div>
         </div>`;
       });
 
@@ -2276,6 +2465,9 @@
       sBtn.textContent = state.startConfirmed ? "✓ Applied" : "Apply";
       sBtn.classList.toggle("confirmed", state.startConfirmed);
 
+      state.topPanelOpen = window.innerWidth >= 640;
+      document.getElementById("topPanelBody").style.display = state.topPanelOpen ? "flex" : "none";
+      document.getElementById("topPanelToggle").textContent = state.topPanelOpen ? "Hide ▼" : "SOR Sorter & Bookings ▶";
       document.getElementById("homeScreen").style.display = "none";
       document.getElementById("scheduleScreen").style.display = "block";
       document.getElementById("statusText").textContent = "Ready";

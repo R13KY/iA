@@ -2,13 +2,26 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="iA">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
   <title>Inspection Assistant</title>
   <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
   <style>
     :root { --border:#d1d5db; --bg:#f3f4f6; }
     * { box-sizing:border-box; }
-    body { font-family:system-ui,-apple-system,sans-serif; margin:0; background:var(--bg); color:#111827; padding-bottom:64px; }
+    html, body { overscroll-behavior:none; touch-action:manipulation; -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100%; }
+    body { font-family:system-ui,-apple-system,sans-serif; margin:0; background:var(--bg); color:#111827; padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
+    button, .p-card, .st-pill, .step-chip, .tab, .c-btn, .tag-chk, .sor-opt { -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+    .home-bar { padding-top:calc(12px + env(safe-area-inset-top)); }
+    @media (max-width:768px) {
+      input, select, textarea, .modal input, .modal select { font-size:16px !important; }
+    }
 
     /* Property List & Detail Screens */
     .home-wrap { max-width:960px; margin:0 auto; padding:16px; }
@@ -206,9 +219,10 @@
       <div id="propListView" style="display:none;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <h3 style="margin:0;">Properties</h3>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-pri" onclick="openJobModal(false)">+ New Job</button>
-            <button class="btn btn-sec" onclick="loadAllData()">Sync</button>
+            <button id="syncBtn" class="btn btn-sec" onclick="syncNow()">Sync</button>
+            <button class="btn btn-sec" onclick="refreshCatalogs()" title="Re-download SORs, Materials & Checklist">↻ Catalogs</button>
           </div>
         </div>
         <div id="propList"></div>
@@ -750,18 +764,115 @@
     };
 
     /* ================= GRAPH API HELPERS ================= */
-    async function getToken() {
-      const account = msalInstance.getAllAccounts()[0];
-      const res = await msalInstance.acquireTokenSilent({ scopes: ["Files.ReadWrite"], account });
-      return res.accessToken;
+    /* ================= INDEXEDDB CACHE, OUTBOX & GRAPH $BATCH SYNC ================= */
+    const IDB_NAME = "iA_OfflineDB_v1";
+    const IDB_STORE = "kv";
+    const TABLE_KEY_COL = {
+      PropertyProfile: "PropertyID", Tasks: "TaskID", TaskMaterials: "TaskMaterialID",
+      ChecklistResponses: "ResponseID", ChecklistPool: "BatchID",
+      SORs: "SORKey", MaterialCatalog: "MaterialID", CheckList: "ChecklistItemID", Users: "Email"
+    };
+    const TABLE_TO_APP_KEY = {
+      PropertyProfile: "properties", Tasks: "tasks", TaskMaterials: "materials",
+      ChecklistResponses: "responses", ChecklistPool: "pool",
+      SORs: "sors", MaterialCatalog: "matCatalog", CheckList: "checklist", Users: "users"
+    };
+    let outbox = [];
+    let isSyncing = false;
+
+    function openIdb_() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(IDB_STORE)) req.result.createObjectStore(IDB_STORE); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function idbGet_(key) {
+      const db = await openIdb_();
+      return new Promise((res, rej) => {
+        const req = db.transaction(IDB_STORE, "readonly").objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => rej(req.error);
+      });
+    }
+    async function idbSet_(key, val) {
+      const db = await openIdb_();
+      return new Promise((res, rej) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(val, key);
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error);
+      });
+    }
+    async function saveCachesToIdb_(includeStatic = false) {
+      await idbSet_("liveCache", {
+        properties: appData.properties, tasks: appData.tasks, materials: appData.materials,
+        responses: appData.responses, pool: appData.pool, user: appData.user, savedAt: Date.now()
+      });
+      if (includeStatic) {
+        await idbSet_("staticCache", {
+          sors: appData.sors, matCatalog: appData.matCatalog, checklist: appData.checklist,
+          users: appData.users, savedAt: Date.now()
+        });
+      }
+      await idbSet_("outbox", outbox);
+      updateSyncBadge_();
+    }
+    function updateSyncBadge_() {
+      const btn = document.getElementById("syncBtn");
+      if (!btn) return;
+      const n = outbox.length;
+      btn.textContent = isSyncing ? "Syncing..." : (n > 0 ? `Sync (${n})` : "Sync");
+      btn.className = n > 0 ? "btn btn-amb" : "btn btn-sec";
+      btn.disabled = isSyncing;
     }
 
-    async function readTable(filePath, tableName, optional = false) {
-      const token = await getToken();
+    async function fetchWithTimeout_(url, opts = {}, timeoutMs = 10000, retries = 1) {
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const res = await fetch(url, { ...opts, signal: ctrl.signal });
+          clearTimeout(timer);
+          if ((res.status === 429 || res.status === 503 || res.status === 504) && attempt < retries) {
+            await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
+            continue;
+          }
+          return res;
+        } catch (err) {
+          clearTimeout(timer);
+          if (attempt >= retries) throw err;
+          await new Promise(r => setTimeout(r, 700));
+        }
+      }
+    }
+
+    async function getToken(allowPopup = false) {
+      const account = msalInstance.getAllAccounts()[0];
+      if (!account) {
+        if (!allowPopup) throw new Error("Not signed in");
+        const loginRes = await msalInstance.loginPopup({ scopes: ["Files.ReadWrite"] });
+        return loginRes.accessToken;
+      }
+      try {
+        const res = await msalInstance.acquireTokenSilent({ scopes: ["Files.ReadWrite"], account });
+        return res.accessToken;
+      } catch (e) {
+        if (!allowPopup) throw e;
+        const res = await msalInstance.acquireTokenPopup({ scopes: ["Files.ReadWrite"], account });
+        return res.accessToken;
+      }
+    }
+
+    async function readTable(filePath, tableName, optional = false, sessionId = "") {
+      const token = await getToken(false);
+      const hdrs = { Authorization: `Bearer ${token}` };
+      if (sessionId) hdrs["workbook-session-id"] = sessionId;
       const base = `https://graph.microsoft.com/v1.0/me/drive/root:${filePath}:/workbook/tables/${tableName}`;
       const [colRes, rowRes] = await Promise.all([
-        fetch(`${base}/columns`, { headers: { Authorization: `Bearer ${token}` } }),
-        fetch(`${base}/rows`, { headers: { Authorization: `Bearer ${token}` } })
+        fetchWithTimeout_(`${base}/columns`, { headers: hdrs }),
+        fetchWithTimeout_(`${base}/rows`, { headers: hdrs })
       ]);
       if (!colRes.ok || !rowRes.ok) {
         if (optional) return [];
@@ -777,36 +888,188 @@
       });
     }
 
+    function rowFromArray_(headers, rowArray, idx) {
+      const obj = { _rowIndex: idx, _headers: headers, _raw: [...rowArray] };
+      headers.forEach((h, i) => obj[h] = rowArray[i]);
+      return obj;
+    }
+
+    function reindexTable_(arr) { arr.forEach((r, i) => { r._rowIndex = i; }); }
+
+    // Local-first writes (instant on phone, queued in IndexedDB outbox for $batch sync)
     async function patchTableRow(filePath, tableName, rowIndex, rowArray) {
-      const token = await getToken();
-      const url = `https://graph.microsoft.com/v1.0/me/drive/root:${filePath}:/workbook/tables/${tableName}/rows/itemAt(index=${rowIndex})`;
-      const res = await fetch(url, {
-        method: "PATCH",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: [rowArray] })
-      });
-      if (!res.ok) throw new Error(`Save failed (${tableName} row ${rowIndex})`);
+      const appKey = TABLE_TO_APP_KEY[tableName];
+      const list = appData[appKey] || [];
+      const existing = list[rowIndex];
+      const headers = existing?._headers || list[0]?._headers || [];
+      const keyCol = TABLE_KEY_COL[tableName] || headers[0] || "";
+      const keyIdx = headers.findIndex(h => String(h || "").toLowerCase() === keyCol.toLowerCase());
+      const keyVal = keyIdx > -1 ? String(rowArray[keyIdx] ?? existing?.[keyCol] ?? "") : "";
+      if (existing) list[rowIndex] = rowFromArray_(headers, rowArray, rowIndex);
+      outbox.push({ op: "patch", filePath, tableName, keyCol, keyVal, rowArray: [...rowArray], ts: Date.now() });
+      await saveCachesToIdb_(filePath === FILES.static);
     }
 
     async function addTableRow(filePath, tableName, rowArray) {
-      const token = await getToken();
-      const url = `https://graph.microsoft.com/v1.0/me/drive/root:${filePath}:/workbook/tables/${tableName}/rows/add`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ values: [rowArray] })
-      });
-      if (!res.ok) throw new Error(`Insert failed (${tableName})`);
+      const appKey = TABLE_TO_APP_KEY[tableName];
+      if (!appData[appKey]) appData[appKey] = [];
+      const list = appData[appKey];
+      const headers = list[0]?._headers || [];
+      const keyCol = TABLE_KEY_COL[tableName] || headers[0] || "";
+      const keyIdx = headers.findIndex(h => String(h || "").toLowerCase() === keyCol.toLowerCase());
+      const keyVal = keyIdx > -1 ? String(rowArray[keyIdx] ?? "") : "";
+      if (headers.length) list.push(rowFromArray_(headers, rowArray, list.length));
+      outbox.push({ op: "add", filePath, tableName, keyCol, keyVal, rowArray: [...rowArray], ts: Date.now() });
+      await saveCachesToIdb_(filePath === FILES.static);
     }
 
     async function deleteTableRow(filePath, tableName, rowIndex) {
-      const token = await getToken();
-      const url = `https://graph.microsoft.com/v1.0/me/drive/root:${filePath}:/workbook/tables/${tableName}/rows/itemAt(index=${rowIndex})`;
-      const res = await fetch(url, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` }
+      const appKey = TABLE_TO_APP_KEY[tableName];
+      const list = appData[appKey] || [];
+      const existing = list[rowIndex];
+      const keyCol = TABLE_KEY_COL[tableName] || "";
+      const keyVal = existing ? String(existing[keyCol] ?? "") : "";
+      if (existing) { list.splice(rowIndex, 1); reindexTable_(list); }
+      outbox.push({ op: "delete", filePath, tableName, keyCol, keyVal, ts: Date.now() });
+      await saveCachesToIdb_(filePath === FILES.static);
+    }
+
+    function compactOutbox_(items) {
+      const result = [];
+      const idxMap = new Map();
+      for (const item of items) {
+        if (!item.keyVal) { result.push(item); continue; }
+        const k = `${item.filePath}||${item.tableName}||${item.keyVal}`;
+        const prevIdx = idxMap.get(k);
+        if (prevIdx == null) {
+          idxMap.set(k, result.length);
+          result.push({ ...item });
+          continue;
+        }
+        const prev = result[prevIdx];
+        if (!prev) { idxMap.set(k, result.length); result.push({ ...item }); continue; }
+        if (prev.op === "add" && item.op === "patch") {
+          prev.rowArray = item.rowArray;
+        } else if (prev.op === "add" && item.op === "delete") {
+          result[prevIdx] = null;
+          idxMap.delete(k);
+        } else if (prev.op === "patch" && item.op === "patch") {
+          prev.rowArray = item.rowArray;
+        } else if (prev.op === "patch" && item.op === "delete") {
+          result[prevIdx] = { ...item };
+        } else {
+          idxMap.set(k, result.length);
+          result.push({ ...item });
+        }
+      }
+      return result.filter(Boolean);
+    }
+
+    async function createWbSession_(filePath, token) {
+      const res = await fetchWithTimeout_(`https://graph.microsoft.com/v1.0/me/drive/root:${filePath}:/workbook/createSession`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ persistChanges: true })
+      }, 10000, 1);
+      if (!res.ok) return "";
+      const j = await res.json().catch(() => ({}));
+      return j.id || "";
+    }
+
+    async function closeWbSession_(filePath, token, sessionId) {
+      if (!sessionId) return;
+      await fetchWithTimeout_(`https://graph.microsoft.com/v1.0/me/drive/root:${filePath}:/workbook/closeSession`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "workbook-session-id": sessionId }
+      }, 8000, 0).catch(() => {});
+    }
+
+    async function sendGraphBatch_(requests, token, sessionId) {
+      for (let i = 0; i < requests.length; i += 20) {
+        const chunk = requests.slice(i, i + 20).map((r, idx) => {
+          const req = {
+            id: String(idx + 1),
+            method: r.method,
+            url: r.url,
+            headers: { "Content-Type": "application/json", ...(sessionId ? { "workbook-session-id": sessionId } : {}) }
+          };
+          if (idx > 0) req.dependsOn = [String(idx)];
+          if (r.body) req.body = r.body;
+          return req;
+        });
+        const res = await fetchWithTimeout_("https://graph.microsoft.com/v1.0/$batch", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ requests: chunk })
+        }, 20000, 1);
+        if (!res.ok) throw new Error(`Batch sync HTTP ${res.status}`);
+        const data = await res.json();
+        const failed = (data.responses || []).find(x => x.status >= 400);
+        if (failed) throw new Error(`Sync error (${failed.status}): ${failed.body?.error?.message || "Row write failed"}`);
+      }
+    }
+
+    async function flushOutbox_(token) {
+      const compacted = compactOutbox_(outbox);
+      if (!compacted.length) { outbox = []; await idbSet_("outbox", []); return; }
+
+      const byFile = new Map();
+      compacted.forEach(op => {
+        if (!byFile.has(op.filePath)) byFile.set(op.filePath, []);
+        byFile.get(op.filePath).push(op);
       });
-      if (!res.ok) throw new Error(`Delete failed (${tableName} row ${rowIndex})`);
+
+      for (const [filePath, ops] of byFile.entries()) {
+        const sessionId = await createWbSession_(filePath, token);
+        try {
+          const touchedTables = [...new Set(ops.map(o => o.tableName))];
+          const remoteIndexMap = new Map();
+          for (const tbl of touchedTables) {
+            const rows = await readTable(filePath, tbl, true, sessionId);
+            const kCol = TABLE_KEY_COL[tbl] || "";
+            const m = new Map();
+            rows.forEach(r => { const kv = String(r[kCol] ?? ""); if (kv) m.set(kv, r._rowIndex); });
+            remoteIndexMap.set(tbl, m);
+          }
+
+          const batchReqs = [];
+          // 1. Patches (ID-matched)
+          ops.filter(o => o.op === "patch").forEach(o => {
+            const idx = remoteIndexMap.get(o.tableName)?.get(o.keyVal);
+            if (idx != null) {
+              batchReqs.push({
+                method: "PATCH",
+                url: `/me/drive/root:${filePath}:/workbook/tables/${o.tableName}/rows/itemAt(index=${idx})`,
+                body: { values: [o.rowArray] }
+              });
+            }
+          });
+          // 2. Deletes (ID-matched, highest index first per table)
+          const dels = ops.filter(o => o.op === "delete").map(o => ({
+            ...o, liveIdx: remoteIndexMap.get(o.tableName)?.get(o.keyVal)
+          })).filter(o => o.liveIdx != null).sort((a, b) => b.liveIdx - a.liveIdx);
+          dels.forEach(o => {
+            batchReqs.push({
+              method: "DELETE",
+              url: `/me/drive/root:${filePath}:/workbook/tables/${o.tableName}/rows/itemAt(index=${o.liveIdx})`
+            });
+          });
+          // 3. Adds
+          ops.filter(o => o.op === "add").forEach(o => {
+            batchReqs.push({
+              method: "POST",
+              url: `/me/drive/root:${filePath}:/workbook/tables/${o.tableName}/rows/add`,
+              body: { values: [o.rowArray] }
+            });
+          });
+
+          if (batchReqs.length) await sendGraphBatch_(batchReqs, token, sessionId);
+        } finally {
+          await closeWbSession_(filePath, token, sessionId);
+        }
+      }
+      outbox = [];
+      await idbSet_("outbox", outbox);
     }
 
     function setColVal(rawArr, headers, colName, val) {
@@ -836,48 +1099,112 @@
       return String(v).trim();
     }
 
-    /* ================= AUTH & HOME VIEWS ================= */
+    /* ================= AUTH, CACHE BOOT & SYNC ================= */
     async function signIn() {
       try {
         document.getElementById("errorBox").textContent = "";
         const loginRes = await msalInstance.loginPopup({ scopes: ["Files.ReadWrite"] });
         document.getElementById("loginBtn").style.display = "none";
         document.getElementById("propListView").style.display = "block";
-        await loadAllData(loginRes.account.username);
+        await syncNow(false, loginRes.account.username);
       } catch (e) {
         document.getElementById("errorBox").textContent = e.message;
       }
     }
 
-    async function loadAllData(emailOverride) {
+    // Keeps existing call sites fast & offline-safe
+    async function loadAllData() {
+      await saveCachesToIdb_(false);
+      renderPropList();
+    }
+
+    async function syncNow(forceStatic = false, emailOverride = "") {
+      if (isSyncing) return;
+      if (!navigator.onLine) { showToast_("Offline — changes stay queued until signal returns", "warn"); return; }
+      isSyncing = true;
+      updateSyncBadge_();
       try {
         document.getElementById("errorBox").textContent = "";
-        document.getElementById("propList").innerHTML = "<p class='muted'>Loading OneDrive tables...</p>";
+        const token = await getToken(true);
+        if (outbox.length) {
+          showToast_(`Pushing ${outbox.length} queued edit(s)...`, "info");
+          await flushOutbox_(token);
+        }
 
-        const email = (emailOverride || msalInstance.getAllAccounts()[0]?.username || "").toLowerCase();
-        const [users, properties, tasks, materials, responses, pool, sors, matCatalog, checklist] = await Promise.all([
-          readTable(FILES.config, "Users", true),
+        const staticCache = await idbGet_("staticCache");
+        const needStatic = forceStatic || !staticCache || !staticCache.sors?.length;
+        const email = (emailOverride || msalInstance.getAllAccounts()[0]?.username || appData.user?.Email || "").toLowerCase();
+
+        const liveReqs = [
           readTable(FILES.main, "PropertyProfile"),
           readTable(FILES.main, "Tasks"),
           readTable(FILES.main, "TaskMaterials", true),
           readTable(FILES.main, "ChecklistResponses", true),
-          readTable(FILES.main, "ChecklistPool", true),
+          readTable(FILES.main, "ChecklistPool", true)
+        ];
+        const staticReqs = needStatic ? [
+          readTable(FILES.config, "Users", true),
           readTable(FILES.static, "SORs", true),
           readTable(FILES.static, "MaterialCatalog", true),
           readTable(FILES.static, "CheckList", true)
-        ]);
+        ] : [];
+
+        const results = await Promise.all([...liveReqs, ...staticReqs]);
+        const [properties, tasks, materials, responses, pool] = results;
+        const users = needStatic ? results[5] : (staticCache?.users || appData.users || []);
+        const sors = needStatic ? results[6] : (staticCache?.sors || appData.sors || []);
+        const matCatalog = needStatic ? results[7] : (staticCache?.matCatalog || appData.matCatalog || []);
+        const checklist = needStatic ? results[8] : (staticCache?.checklist || appData.checklist || []);
 
         appData = { users, properties, tasks, materials, responses, pool, sors, matCatalog, checklist };
         const matched = users.find(u => String(u.Email || "").toLowerCase() === email);
         appData.user = matched || { Email: email, DisplayName: email, Role: "Admin" };
         document.getElementById("userLabel").textContent = `${appData.user.DisplayName || email} (${appData.user.Role || "Admin"})`;
 
+        await saveCachesToIdb_(needStatic);
         renderPropList();
+        showToast_(needStatic ? "✓ Synced Jobs & Catalogs" : "✓ Synced with OneDrive", "ok");
       } catch (e) {
         document.getElementById("errorBox").textContent = e.message;
-        document.getElementById("propList").innerHTML = "";
+        showToast_("Sync failed: " + e.message, "warn");
+      } finally {
+        isSyncing = false;
+        updateSyncBadge_();
       }
     }
+
+    async function refreshCatalogs() {
+      await syncNow(true);
+    }
+
+    // Boot from phone cache immediately + register SW + block iOS pinch zoom
+    (async function bootApp_() {
+      if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+      ["gesturestart", "gesturechange", "gestureend"].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+      window.addEventListener("online", () => showToast_(outbox.length ? `Back online — tap Sync (${outbox.length})` : "Back online", "info"));
+      window.addEventListener("offline", () => showToast_("Offline mode — edits will save on phone", "warn"));
+
+      try {
+        const [live, stat, q] = await Promise.all([idbGet_("liveCache"), idbGet_("staticCache"), idbGet_("outbox")]);
+        outbox = Array.isArray(q) ? q : [];
+        if (live || stat) {
+          appData = {
+            properties: live?.properties || [], tasks: live?.tasks || [],
+            materials: live?.materials || [], responses: live?.responses || [], pool: live?.pool || [],
+            sors: stat?.sors || [], matCatalog: stat?.matCatalog || [],
+            checklist: stat?.checklist || [], users: stat?.users || [],
+            user: live?.user || null
+          };
+          if (appData.user || msalInstance.getAllAccounts().length) {
+            document.getElementById("loginBtn").style.display = "none";
+            document.getElementById("propListView").style.display = "block";
+            if (appData.user) document.getElementById("userLabel").textContent = `${appData.user.DisplayName || appData.user.Email} (${appData.user.Role || "Admin"})`;
+            renderPropList();
+          }
+        }
+        updateSyncBadge_();
+      } catch (e) {}
+    })();
 
     function getPropChecks_(p) {
       const pid = String(p.PropertyID);

@@ -122,7 +122,7 @@
     .del-btn { background:#fee2e2; border:none; border-radius:4px; font-size:10px; padding:1px 5px; cursor:pointer; color:#b91c1c; font-weight:700; }
 
     .timeline { flex:1; position:relative; min-height:64px; background:#fff; }
-    .cells { position:absolute; inset:0; display:grid; grid-template-columns:0.25fr repeat(18, 0.5fr); }
+    .cells { position:absolute; inset:0; display:grid; grid-template-columns:repeat(37, 1fr); }
     .cell { border-right:1px solid #f1f5f9; height:100%; cursor:pointer; }
     .cell.hr-border { border-right:1px solid #e2e8f0; }
     .cell.drag-over { background:rgba(59,130,246,.18); }
@@ -290,6 +290,7 @@
         <button id="colorBtn" class="btn btn-sec" onclick="toggleColorMode()">Colour: Trade</button>
         <button class="btn btn-pri" onclick="runAutoSchedule(false)">Auto Sort</button>
         <button class="btn btn-amb" onclick="runAutoSchedule(true)" title="Re-split >cap tasks & re-sort">Re-Split</button>
+        <button class="btn btn-red" onclick="openContractorModal(null,1,7.75)">+ Contractor</button>
         <div id="legend" class="legend"></div>
       </div>
 
@@ -1224,6 +1225,9 @@
       const p = appData.properties.find(x => String(x.PropertyID) === state.propertyId);
       if (!p || !confirm(`Delete job ${p.InspectionRef || p.PropertyID} and all its tasks?`)) return;
       const pTasks = appData.tasks.filter(t => String(t.PropertyID) === state.propertyId).sort((a, b) => b._rowIndex - a._rowIndex);
+      const taskIds = new Set(pTasks.map(t => String(t.TaskID)));
+      const pResps = appData.responses.filter(r => taskIds.has(String(r.TaskID))).sort((a, b) => b._rowIndex - a._rowIndex);
+      for (const r of pResps) await deleteTableRow(FILES.main, "ChecklistResponses", r._rowIndex);
       for (const t of pTasks) await deleteTableRow(FILES.main, "Tasks", t._rowIndex);
       const pMats = appData.materials.filter(m => String(m.PropertyID) === state.propertyId).sort((a, b) => b._rowIndex - a._rowIndex);
       for (const m of pMats) await deleteTableRow(FILES.main, "TaskMaterials", m._rowIndex);
@@ -1488,9 +1492,41 @@
         const cause = document.getElementById("tCause").value;
         const isRech = ["Accidental Damage", "Wilful Damage", "Tenant Neglect / Misuse", "Unauthorised Alteration"].includes(cause);
         const asb = document.getElementById("tAsbestos").value;
-        const tHeaders = appData.tasks[0]?._headers || [];
+       const tHeaders = appData.tasks[0]?._headers || ["TaskID","ParentTaskID","PropertyID","AID","Location","Trade","SORKey","PrintedSORs","TaskDescription","Qty","UOM","TotalCost","TotalTimeMins","DryDelayDays","WorkStage","AsbestosStatus","DamageCause","IsRechargeable","InspectionType","DateTime","WorkDay","TradeSubOrder","SORGroup","JobBatch","JobGroupNum","JobDescription","BookedDate","BookedTime"];
+        const capMins = /^(TRUE|YES|Y)$/i.test(String(p?.AvoidSchoolRun || "")) ? 300 : 480;
+        const autoSplitOn = /^(TRUE|YES|Y|1)$/i.test(String(appData.user?.AutoSplit8h ?? "TRUE"));
+        const baseDesc = desc.replace(/\s*\(Part\s*\d+\/\d+\)\s*$/i, "").trim();
+        const mainParts = (autoSplitOn && !/\(Part\s*\d+\/\d+\)/i.test(desc))
+          ? calcSplitParts_(qty, unitMins, unitCost, capMins)
+          : [{ qty, mins: Math.round(unitMins * qty), cost: +(unitCost * qty).toFixed(2) }];
+
+        const buildNewTaskRow = (tid, pidParent, trd, sk, prnt, dsc, q, uom, cst, mns, dry, stg) => {
+          const r = new Array(tHeaders.length).fill("");
+          setColVal(r, tHeaders, "TaskID", tid);
+          setColVal(r, tHeaders, "ParentTaskID", pidParent);
+          setColVal(r, tHeaders, "PropertyID", state.propertyId);
+          setColVal(r, tHeaders, "AID", p?.InspectionRef || p?.AID || state.propertyId);
+          setColVal(r, tHeaders, "Location", loc);
+          setColVal(r, tHeaders, "Trade", trd);
+          setColVal(r, tHeaders, "SORKey", sk);
+          setColVal(r, tHeaders, "PrintedSORs", prnt);
+          setColVal(r, tHeaders, "TaskDescription", dsc);
+          setColVal(r, tHeaders, "Qty", q);
+          setColVal(r, tHeaders, "UOM", uom);
+          setColVal(r, tHeaders, "TotalCost", cst);
+          setColVal(r, tHeaders, "TotalTimeMins", mns);
+          setColVal(r, tHeaders, "DryDelayDays", dry);
+          setColVal(r, tHeaders, "WorkStage", stg);
+          setColVal(r, tHeaders, "AsbestosStatus", asb);
+          setColVal(r, tHeaders, "DamageCause", cause);
+          setColVal(r, tHeaders, "IsRechargeable", isRech ? "Yes" : "No");
+          setColVal(r, tHeaders, "InspectionType", p?.InspectionType || "Partial");
+          setColVal(r, tHeaders, "DateTime", new Date().toISOString());
+          return r;
+        };
 
         let mainTaskId = taskForm.editTaskId;
+        const part1Desc = mainParts.length > 1 ? `${baseDesc} (Part 1/${mainParts.length})` : desc;
         if (mainTaskId) {
           const tRowObj = appData.tasks.find(t => String(t.TaskID) === mainTaskId);
           const row = [...tRowObj._raw];
@@ -1498,11 +1534,11 @@
           setColVal(row, tHeaders, "Trade", trade);
           setColVal(row, tHeaders, "SORKey", taskForm.sorKey);
           setColVal(row, tHeaders, "PrintedSORs", printed);
-          setColVal(row, tHeaders, "TaskDescription", desc);
-          setColVal(row, tHeaders, "Qty", qty);
+          setColVal(row, tHeaders, "TaskDescription", part1Desc);
+          setColVal(row, tHeaders, "Qty", mainParts[0].qty);
           setColVal(row, tHeaders, "UOM", s?.UOM || tRowObj.UOM || "NO");
-          setColVal(row, tHeaders, "TotalCost", +(unitCost * qty).toFixed(2));
-          setColVal(row, tHeaders, "TotalTimeMins", Math.round(unitMins * qty));
+          setColVal(row, tHeaders, "TotalCost", mainParts[0].cost);
+          setColVal(row, tHeaders, "TotalTimeMins", mainParts[0].mins);
           setColVal(row, tHeaders, "DryDelayDays", Number(s?.DelayDays) || 0);
           setColVal(row, tHeaders, "WorkStage", s?.DefaultStage || tRowObj.WorkStage || "");
           setColVal(row, tHeaders, "AsbestosStatus", asb);
@@ -1510,52 +1546,44 @@
           setColVal(row, tHeaders, "IsRechargeable", isRech ? "Yes" : "No");
           await patchTableRow(FILES.main, "Tasks", tRowObj._rowIndex, row);
         } else {
-          mainTaskId = Math.random().toString(16).slice(2, 10);
-          const row = new Array(tHeaders.length).fill("");
-          setColVal(row, tHeaders, "TaskID", mainTaskId);
-          setColVal(row, tHeaders, "PropertyID", state.propertyId);
-          setColVal(row, tHeaders, "AID", p?.InspectionRef || p?.AID || state.propertyId);
-          setColVal(row, tHeaders, "Location", loc);
-          setColVal(row, tHeaders, "Trade", trade);
-          setColVal(row, tHeaders, "SORKey", taskForm.sorKey);
-          setColVal(row, tHeaders, "PrintedSORs", printed);
-          setColVal(row, tHeaders, "TaskDescription", desc);
-          setColVal(row, tHeaders, "Qty", qty);
-          setColVal(row, tHeaders, "UOM", s?.UOM || "NO");
-          setColVal(row, tHeaders, "TotalCost", +(unitCost * qty).toFixed(2));
-          setColVal(row, tHeaders, "TotalTimeMins", Math.round(unitMins * qty));
-          setColVal(row, tHeaders, "DryDelayDays", Number(s?.DelayDays) || 0);
-          setColVal(row, tHeaders, "WorkStage", s?.DefaultStage || "");
-          setColVal(row, tHeaders, "AsbestosStatus", asb);
-          setColVal(row, tHeaders, "DamageCause", cause);
-          setColVal(row, tHeaders, "IsRechargeable", isRech ? "Yes" : "No");
-          setColVal(row, tHeaders, "InspectionType", p?.InspectionType || "Partial");
-          setColVal(row, tHeaders, "DateTime", new Date().toISOString());
+          mainTaskId = "T-" + Math.random().toString(16).slice(2, 10);
+          const row = buildNewTaskRow(mainTaskId, "", trade, taskForm.sorKey, printed, part1Desc, mainParts[0].qty, s?.UOM || "NO", mainParts[0].cost, mainParts[0].mins, Number(s?.DelayDays) || 0, s?.DefaultStage || "");
           await addTableRow(FILES.main, "Tasks", row);
+        }
+
+        // Add Part 2..N if auto-split triggered
+        for (let i = 1; i < mainParts.length; i++) {
+          const pRow = buildNewTaskRow(`${mainTaskId}-P${i + 1}`, mainTaskId, trade, taskForm.sorKey, printed, `${baseDesc} (Part ${i + 1}/${mainParts.length})`, mainParts[i].qty, s?.UOM || "NO", mainParts[i].cost, mainParts[i].mins, 0, s?.DefaultStage || "");
+          await addTableRow(FILES.main, "Tasks", pRow);
+        }
+
+        // Auto-spawn SORs[SpawnSORs]
+        const existingChildren = new Set(appData.tasks.filter(t => String(t.ParentTaskID) === mainTaskId).map(t => String(t.SORKey || "").toUpperCase()));
+        const autoSpawns = String(s?.SpawnSORs || "").split(",").map(x => x.trim().toUpperCase()).filter(Boolean);
+        for (const sk of autoSpawns) {
+          if (existingChildren.has(sk)) continue;
+          const spSor = appData.sors.find(x => String(x.SORKey).toUpperCase() === sk);
+          if (!spSor) continue;
+          if (spSor.MinQty !== "" && spSor.MinQty != null && qty < Number(spSor.MinQty)) continue;
+          if (spSor.MaxQty !== "" && spSor.MaxQty != null && qty > Number(spSor.MaxQty)) continue;
+          const spUnitM = Number(spSor.TimeMins) || 60;
+          const spUnitC = Number(spSor.RechargeCost) || 0;
+          const spDesc = String(s?.SpawnDesc || spSor.SpawnDesc || spSor.SORDesc || sk).trim();
+          const spParts = autoSplitOn ? calcSplitParts_(qty, spUnitM, spUnitC, capMins) : [{ qty, mins: Math.round(spUnitM * qty), cost: +(spUnitC * qty).toFixed(2) }];
+          const spRootId = "T-" + Math.random().toString(16).slice(2, 10);
+          for (let i = 0; i < spParts.length; i++) {
+            const dsc = spParts.length > 1 ? `${spDesc} (Part ${i + 1}/${spParts.length})` : spDesc;
+            const rRow = buildNewTaskRow(i === 0 ? spRootId : `${spRootId}-P${i + 1}`, i === 0 ? mainTaskId : spRootId, spSor.Trade || trade, spSor.SORKey, getPrintedSorCode_(spSor, p?.Section) || spSor.SORKey, dsc, spParts[i].qty, spSor.UOM || "NO", spParts[i].cost, spParts[i].mins, i === 0 ? (Number(spSor.DelayDays) || 0) : 0, spSor.DefaultStage || "");
+            await addTableRow(FILES.main, "Tasks", rRow);
+          }
+          existingChildren.add(sk);
         }
 
         // Spawn checked Related SORs as child tasks
         for (const rk of taskForm.relSors) {
+          if (existingChildren.has(rk.toUpperCase())) continue;
           const rs = appData.sors.find(x => String(x.SORKey).toUpperCase() === rk.toUpperCase());
-          const rRow = new Array(tHeaders.length).fill("");
-          setColVal(rRow, tHeaders, "TaskID", Math.random().toString(16).slice(2, 10));
-          setColVal(rRow, tHeaders, "ParentTaskID", mainTaskId);
-          setColVal(rRow, tHeaders, "PropertyID", state.propertyId);
-          setColVal(rRow, tHeaders, "AID", p?.InspectionRef || p?.AID || state.propertyId);
-          setColVal(rRow, tHeaders, "Location", loc);
-          setColVal(rRow, tHeaders, "Trade", rs?.Trade || trade);
-          setColVal(rRow, tHeaders, "SORKey", rk);
-          setColVal(rRow, tHeaders, "PrintedSORs", getPrintedSorCode_(rs, p?.Section) || rk);
-          setColVal(rRow, tHeaders, "TaskDescription", rs?.SORDesc || rk);
-          setColVal(rRow, tHeaders, "Qty", 1);
-          setColVal(rRow, tHeaders, "UOM", rs?.UOM || "NO");
-          setColVal(rRow, tHeaders, "TotalCost", Number(rs?.RechargeCost) || 0);
-          setColVal(rRow, tHeaders, "TotalTimeMins", Number(rs?.TimeMins) || 60);
-          setColVal(rRow, tHeaders, "DryDelayDays", Number(rs?.DelayDays) || 0);
-          setColVal(rRow, tHeaders, "WorkStage", rs?.DefaultStage || "");
-          setColVal(rRow, tHeaders, "AsbestosStatus", asb);
-          setColVal(rRow, tHeaders, "DamageCause", cause);
-          setColVal(rRow, tHeaders, "IsRechargeable", isRech ? "Yes" : "No");
+          const rRow = buildNewTaskRow("T-" + Math.random().toString(16).slice(2, 10), mainTaskId, rs?.Trade || trade, rk, getPrintedSorCode_(rs, p?.Section) || rk, rs?.SORDesc || rk, 1, rs?.UOM || "NO", Number(rs?.RechargeCost) || 0, Number(rs?.TimeMins) || 60, Number(rs?.DelayDays) || 0, rs?.DefaultStage || "");
           await addTableRow(FILES.main, "Tasks", rRow);
         }
 
@@ -2095,7 +2123,7 @@
       hh.innerHTML = labels.map(l => `<div class="hour-lbl">${l}</div>`).join("");
 
       const timeOpts = [];
-      for (let h = 7.75; h <= 16.5; h += (h === 7.75 ? 0.25 : 0.5)) {
+      for (let h = 7.75; h <= 16.75; h += 0.25) {
         timeOpts.push(`<option value="${h}">${decToTime(h)}</option>`);
       }
       ["mHour", "dHour", "cHour"].forEach(id => {
@@ -2356,7 +2384,7 @@
         addBtn.textContent = state.visibleDays >= 21 ? "Max 21 Days Reached" : `+ Add Day (Day ${state.visibleDays + 1} of 21)`;
       }
 
-      const slots = [7.75, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5];
+      const slots = Array.from({ length: 37 }, (_, i) => +(7.75 + i * 0.25).toFixed(2));
 
       for (let d = 1; d <= state.visibleDays; d++) {
         const rules = getDayRules_(d);
@@ -2366,7 +2394,7 @@
         const hasNoOtherTrades = dayCons.some(c => c.con.noOtherTrades);
 
         const cellsHtml = slots.map(h => {
-          const isHr = Number.isInteger(h);
+          const isHr = Number.isInteger(+(h + 0.25).toFixed(2));
           return `<div class="cell ${isHr ? "hr-border" : ""}"
             ondragover="onCellDragOver(event,${d},${h})"
             ondragleave="this.classList.remove('drag-over')"
@@ -2519,7 +2547,7 @@
           ${list.map(t => {
             const sel = state.selectedTaskId === t.taskId ? "selected" : "";
             return `<div class="s-card ${sel}" style="border-left-color:${tradeColor(t.trade)}"
-              draggable="true" ondragstart="event.stopPropagation();state.dragTaskId='${t.taskId}'"
+              draggable="true" ondragstart="event.stopPropagation();event.dataTransfer.setData('text/plain','${t.taskId}');event.dataTransfer.effectAllowed='move';state.dragTaskId='${t.taskId}'"
               onclick="event.stopPropagation();state.selectedTaskId=(state.selectedTaskId==='${t.taskId}'?null:'${t.taskId}');renderSorter();">
               <div style="display:flex;justify-content:space-between;font-weight:700;">
                 <span>${t.trade} • ${t.loc}</span>
@@ -2616,7 +2644,11 @@
 
     function onDragStartItem(ev, kind, id) {
       state.dragItem = { kind, id };
-      document.body.classList.add("dragging");
+      if (ev.dataTransfer) {
+        ev.dataTransfer.setData("text/plain", id);
+        ev.dataTransfer.effectAllowed = "move";
+      }
+      setTimeout(() => document.body.classList.add("dragging"), 0);
       const tip = document.getElementById("dragTip");
       tip.style.display = "block";
     }
@@ -2630,6 +2662,8 @@
 
     function onCellDragOver(ev, day, hour) {
       ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+      document.querySelectorAll(".cell.drag-over").forEach(c => { if (c !== ev.currentTarget) c.classList.remove("drag-over"); });
       ev.currentTarget.classList.add("drag-over");
       const tip = document.getElementById("dragTip");
       tip.textContent = `Day ${day} · ${decToTime(hour)}`;
@@ -3013,33 +3047,35 @@
         }
 
         // Restore parent tasks and split if > cap
+        // Restore parent tasks and split if > cap (whole-unit chunks)
         for (const t of [...state.tasks]) {
+          const sor = appData.sors.find(x => String(x.SORKey).toUpperCase() === String(t.sorKey).toUpperCase());
+          const unitM = Number(sor?.TimeMins) || (t.mins / Math.max(1, t.qty));
+          const unitC = Number(sor?.RechargeCost) || ((Number(t._row.TotalCost) || 0) / Math.max(1, t.qty));
           if (qtyAdded.has(t.taskId)) {
-            if (t.qty > 1 || qtyAdded.get(t.taskId) > 1) t.qty += qtyAdded.get(t.taskId);
+            if (unitM <= cap) t.qty += qtyAdded.get(t.taskId);
             t.mins += minsAdded.get(t.taskId);
             t.desc = t.desc.replace(/\s*\(Part\s*1\/\d+\)/i, "").trim();
           }
           if (t.mins > cap) {
-            const parts = Math.ceil(t.mins / cap);
-            const totalM = t.mins;
-            const totalQ = t.qty;
+            const parts = calcSplitParts_(t.qty, unitM, unitC, cap);
             const baseDesc = t.desc.replace(/\s*\(Part\s*\d+\/\d+\)/i, "").trim();
-            t.mins = Math.ceil(totalM / parts);
-            t.qty = totalQ >= parts ? Math.ceil(totalQ / parts) : 1;
-            t.desc = `${baseDesc} (Part 1/${parts})`;
+            t.qty = parts[0].qty;
+            t.mins = parts[0].mins;
+            t.cost = parts[0].cost;
+            t.desc = parts.length > 1 ? `${baseDesc} (Part 1/${parts.length})` : baseDesc;
             await patchTableRow(FILES.main, "Tasks", t._row._rowIndex, buildTaskRowArray_(t));
 
-            for (let p = 2; p <= parts; p++) {
+            for (let p = 1; p < parts.length; p++) {
               const newRow = [...t._row._raw];
-              const newId = `${t.taskId}-P${p}`;
-              const pDesc = `${baseDesc} (Part ${p}/${parts})`;
-              const pMins = p === parts ? totalM - t.mins * (parts - 1) : t.mins;
-              const pQty = totalQ >= parts ? (p === parts ? Math.max(1, totalQ - t.qty * (parts - 1)) : t.qty) : 1;
-              setColVal(newRow, t._row._headers, "TaskID", newId);
+              setColVal(newRow, t._row._headers, "TaskID", `${t.taskId}-P${p + 1}`);
               setColVal(newRow, t._row._headers, "ParentTaskID", t.taskId);
-              setColVal(newRow, t._row._headers, "TaskDescription", pDesc);
-              setColVal(newRow, t._row._headers, "TotalTimeMins", pMins);
-              setColVal(newRow, t._row._headers, "Qty", pQty);
+              setColVal(newRow, t._row._headers, "TaskDescription", `${baseDesc} (Part ${p + 1}/${parts.length})`);
+              setColVal(newRow, t._row._headers, "TotalTimeMins", parts[p].mins);
+              setColVal(newRow, t._row._headers, "Qty", parts[p].qty);
+              setColVal(newRow, t._row._headers, "TotalCost", parts[p].cost);
+              setColVal(newRow, t._row._headers, "DryDelayDays", 0);
+              setColVal(newRow, t._row._headers, "SORGroup", 0);
               await addTableRow(FILES.main, "Tasks", newRow);
             }
           }
@@ -3108,6 +3144,75 @@
       markDirty_();
       renderAll();
       document.getElementById("statusText").textContent = "Auto-sorted (unsaved)";
+    }
+
+    function calcSplitParts_(qty, unitMins, unitCost, capMins) {
+      const totalMins = qty * unitMins;
+      if (totalMins <= capMins || unitMins <= 0 || qty <= 0) {
+        return [{ qty, mins: Math.round(totalMins), cost: +(unitCost * qty).toFixed(2) }];
+      }
+      const maxChunkQty = Math.floor(capMins / unitMins);
+      const parts = [];
+      if (maxChunkQty < 1) {
+        const totalCost = unitCost * qty;
+        let left = totalMins;
+        while (left > 0.001 && parts.length < 10) {
+          const pMins = Math.min(capMins, left);
+          parts.push({ qty: parts.length === 0 ? qty : 1, mins: Math.round(pMins), cost: +((totalCost * pMins) / totalMins).toFixed(2) });
+          left -= pMins;
+        }
+      } else {
+        let remMins = totalMins, safety = 0;
+        while (remMins > 0.001 && safety < 25) {
+          safety++;
+          const needQ = Math.ceil(remMins / unitMins);
+          const q = (needQ * unitMins <= capMins) ? needQ : maxChunkQty;
+          parts.push({ qty: q, mins: Math.round(unitMins * q), cost: +(unitCost * q).toFixed(2) });
+          remMins = (needQ * unitMins <= capMins) ? 0 : remMins - (maxChunkQty * unitMins);
+        }
+      }
+      return parts;
+    }
+
+    function getPropInitials_(propObj) {
+      const toInit = email => {
+        if (!email) return "";
+        const u = appData.users.find(x => String(x.Email || "").toLowerCase() === String(email).toLowerCase());
+        const name = String(u?.DisplayName || email).trim();
+        const parts = name.split(/\s+/);
+        return (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : name.slice(0, 2)).toUpperCase();
+      };
+      return [toInit(propObj?.AssignedUser1), toInit(propObj?.AssignedUser2)].filter(Boolean).join(" - ");
+    }
+
+    function compileBatchDescriptions_() {
+      const propObj = appData.properties.find(p => String(p.PropertyID) === state.propertyId);
+      const initials = getPropInitials_(propObj);
+      const byBatch = new Map();
+      state.tasks.forEach(t => {
+        if (!t.batch) return;
+        if (!byBatch.has(t.batch)) byBatch.set(t.batch, []);
+        byBatch.get(t.batch).push(t);
+      });
+      byBatch.forEach(list => {
+        const byRoom = new Map();
+        list.forEach(t => {
+          const room = t.loc || "General";
+          const uom = String(t.uom || "").trim().toLowerCase();
+          const measure = t.qty > 0 && /^(sm|lm|m|m2)$/.test(uom) ? ` ${t.qty}${uom}` : "";
+          const asb = String(t.asbestos || "").trim().toLowerCase();
+          const asbTag = asb === "cleared" ? " (No Asbestos Detected)" : asb === "check required" ? " (ASBESTOS CHECK REQUIRED)" : "";
+          const line = `${t.trade ? t.trade + " - " : ""}${String(t.desc || "").replace(/\s+/g, " ").trim()}${measure}${asbTag}`.trim();
+          if (!line) return;
+          if (!byRoom.has(room)) byRoom.set(room, []);
+          if (!byRoom.get(room).includes(line)) byRoom.get(room).push(line);
+        });
+        const blocks = [];
+        byRoom.forEach((lines, room) => blocks.push(`${room}:\n${lines.join("\n")}`));
+        if (initials) blocks.push(initials);
+        const joined = blocks.join("\n\n");
+        list.forEach(t => { t.jobDesc = joined; });
+      });
     }
 
     function computeBatchesPreview_() {
@@ -3226,8 +3331,10 @@
       setColVal(row, t._row._headers, "WorkDay", t.day > 0 ? t.day : "");
       setColVal(row, t._row._headers, "TradeSubOrder", t.day > 0 ? String(t.sub) : "");
       setColVal(row, t._row._headers, "SORGroup", t.group >= 0 ? t.group : 0);
+      if (t.cost != null) setColVal(row, t._row._headers, "TotalCost", t.cost);
       setColVal(row, t._row._headers, "JobBatch", t.batch || "");
       setColVal(row, t._row._headers, "JobGroupNum", t.batchGroup || "");
+      setColVal(row, t._row._headers, "JobDescription", t.jobDesc || "");
       setColVal(row, t._row._headers, "BookedDate", t.bookedDate || "");
       setColVal(row, t._row._headers, "BookedTime", t.bookedTime || "");
       return row;
@@ -3255,6 +3362,7 @@
         }
 
         computeBatchesPreview_();
+        compileBatchDescriptions_();
 
         for (const t of state.tasks) {
           await patchTableRow(FILES.main, "Tasks", t._row._rowIndex, buildTaskRowArray_(t));
